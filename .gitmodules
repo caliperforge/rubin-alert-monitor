@@ -1,0 +1,3 @@
+[submodule "site/sky-ui"]
+	path = site/sky-ui
+	url = https://github.com/caliperforge/sky-ui.git
