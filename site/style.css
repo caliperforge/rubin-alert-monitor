@@ -22,3 +22,118 @@ main {
     grid-template-columns: 1fr 20rem;
   }
 }
+
+#field {
+  display: grid;
+  align-content: start;
+  gap: var(--sky-space-2);
+  min-width: 0;
+}
+
+#view {
+  position: relative;
+  width: min(100%, 80vh);
+  aspect-ratio: 1;
+}
+
+#view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#panel {
+  display: grid;
+  align-content: start;
+  gap: var(--sky-space-3);
+}
+
+#panel h2,
+#panel p {
+  margin: 0;
+}
+
+#panel input[type="range"] {
+  display: block;
+  width: 100%;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sky-space-2);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--sky-surface);
+  border: 1px solid var(--sky-grid);
+  border-radius: 1rem;
+  padding: var(--sky-space-1) var(--sky-space-3);
+  cursor: pointer;
+}
+
+button[aria-pressed="true"] {
+  border-color: var(--sky-text);
+}
+
+select {
+  font: inherit;
+}
+
+.count {
+  margin-left: var(--sky-space-2);
+  color: var(--sky-text-muted);
+}
+
+#legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--sky-space-2);
+}
+
+#legend li::before {
+  content: "";
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+#legend .count {
+  margin-left: auto;
+}
+
+#card {
+  position: absolute;
+  top: var(--sky-space-2);
+  left: var(--sky-space-2);
+  max-width: 16rem;
+  padding: var(--sky-space-2) var(--sky-space-3);
+  background: var(--sky-surface);
+  border: 1px solid var(--sky-grid);
+  border-radius: 0.25rem;
+  font-size: var(--sky-size-0);
+  pointer-events: none;
+}
+
+#card dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 var(--sky-space-3);
+  margin: var(--sky-space-1) 0 0;
+}
+
+#card dd,
+#card p {
+  margin: 0;
+}

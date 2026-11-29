@@ -16,8 +16,40 @@
     <span id="objects"></span>
   </header>
   <main>
-    <div id="field"></div>
-    <aside id="panel"></aside>
+    <div id="field">
+      <div class="chips">
+        <button data-view="flat">Flat</button>
+        <button data-view="3d">3D</button>
+      </div>
+      <div id="view">
+        <canvas id="flat"></canvas>
+        <div id="card" hidden></div>
+      </div>
+    </div>
+    <aside id="panel">
+      <nav id="fields" class="chips"></nav>
+      <h2 id="name"></h2>
+      <p id="centre"></p>
+      <div class="chips">
+        <button data-chip="all">All</button>
+        <button data-chip="sn">Supernova</button>
+        <button data-chip="agn">AGN</button>
+        <button data-chip="variable">Variable</button>
+        <button data-chip="sn200">Supernovae 200 d+</button>
+      </div>
+      <label>Height
+        <select id="height">
+          <option value="days">Days watched</option>
+          <option value="first">First seen</option>
+        </select>
+      </label>
+      <label>First seen <output id="first-date"></output>
+        <input id="first" type="range" step="any">
+      </label>
+      <button id="play">Play</button>
+      <label><input id="unlabelled" type="checkbox"> Unlabelled</label>
+      <ul id="legend"></ul>
+    </aside>
   </main>
 </body>
 </html>

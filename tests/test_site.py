@@ -70,6 +70,75 @@ def test_panel_beside_field_when_wide_below_when_narrow(browser, site, width, sc
     page.close()
 
 
+def legend(page):
+    return {li.get_attribute("data-label"): int(li.locator(".count").inner_text()) for li in page.locator("#legend li").all()}
+
+
+def expected(first, unlabelled):
+    labels = POINTS["labels"]
+    counts = {label: 0 for label in labels if label != "unknown"} | ({"unlabelled": 0} if unlabelled else {})
+    for field, fink, seen in zip(POINTS["field"], POINTS["fink"], POINTS["first"]):
+        label = "unlabelled" if fink is None or labels[fink] == "unknown" else labels[fink]
+        if field == 1 and seen <= first and label in counts:
+            counts[label] += 1
+    return counts
+
+
+def test_switcher_counts_match_rows_per_field(browser, site):
+    page, _ = loaded(browser, site, 1280, "light")
+    buttons = page.locator("[data-field]").all()
+    assert [b.get_attribute("data-field") for b in buttons] == ["1", "0", "3", "2"]
+    for button, field in zip(buttons, [1, 0, 3, 2]):
+        assert button.locator(".count").inner_text() == str(POINTS["field"].count(field))
+    page.close()
+
+
+def test_legend_counts_follow_slider_and_unlabelled(browser, site):
+    page, _ = loaded(browser, site, 1280, "light")
+    lo, hi = min(POINTS["first"]), max(POINTS["first"])
+    assert sum(expected(lo, False).values()) < sum(expected(hi, False).values())
+    assert legend(page) == expected(hi, False)
+    page.locator("#first").evaluate("(el, v) => { el.value = v; el.dispatchEvent(new Event('input')); }", lo)
+    assert legend(page) == expected(lo, False)
+    unknown = POINTS["id"].index("EDFS-unknown")
+    box = page.locator("#field canvas").bounding_box()
+    assert box
+    at = (box["x"] + box["width"] * (1 - POINTS["dx"][unknown]) / 2, box["y"] + box["height"] * (1 - POINTS["dy"][unknown]) / 2)
+    page.mouse.move(*at)
+    assert not page.is_visible("#card")
+    page.check("#unlabelled")
+    assert legend(page) == expected(lo, True)
+    page.mouse.move(*at)
+    assert "EDFS-unknown" in page.inner_text("#card")
+    page.close()
+
+
+@pytest.mark.parametrize(("width", "scheme"), LOOKS)
+def test_3d_toggle_renders_webgl_canvas(browser, site, width, scheme):
+    page, errors = loaded(browser, site, width, scheme)
+    page.click("[data-view='3d']")
+    page.wait_for_function(
+        "[...document.querySelectorAll('#field canvas')].some((c) => !c.hidden && (c.getContext('webgl2') || c.getContext('webgl')))"
+    )
+    assert errors == []
+    page.close()
+
+
+def test_clicked_point_pins_card(browser, site):
+    page, _ = loaded(browser, site, 1280, "light")
+    centre = next(
+        i for i, (f, x, y) in enumerate(zip(POINTS["field"], POINTS["dx"], POINTS["dy"])) if (f, x, y) == (1, 0, 0)
+    )
+    canvas = page.locator("#field canvas")
+    canvas.click()
+    box = canvas.bounding_box()
+    assert box
+    page.mouse.move(box["x"] + 1, box["y"] + 1)
+    assert page.is_visible("#card")
+    assert POINTS["id"][centre] in page.inner_text("#card")
+    page.close()
+
+
 @pytest.mark.parametrize(("width", "scheme"), LOOKS)
 def test_failed_data_fetch_is_an_error(browser, site, width, scheme):
     page, errors = visit(browser, width, scheme, points=lambda route: route.fulfill(status=404))
