@@ -1,0 +1,24 @@
+body {
+  margin: 0;
+  padding: var(--sky-space-4);
+  background: var(--sky-bg);
+  color: var(--sky-text);
+  font-family: var(--sky-font-sans);
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sky-space-3);
+}
+
+main {
+  display: grid;
+  gap: var(--sky-space-4);
+}
+
+@media (min-width: 48rem) {
+  main {
+    grid-template-columns: 1fr 20rem;
+  }
+}
