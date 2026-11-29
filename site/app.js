@@ -26,6 +26,9 @@ const TOKENS = {
   plane: "--sky-series-2",
   grid: "--sky-grid",
 };
+// Lower edges of the days-watched bins; 30, 100 and 200 follow alert_monitor/checks/labels.py.
+const AGES = [0, 7, 14, 30, 60, 100, 150, 200, 300];
+const GAP = 6;
 const HEIGHT = 1.2;
 
 async function load(name) {
@@ -214,6 +217,79 @@ function card() {
   if (f !== null && a !== null) box.append(el("p", { textContent: f === a ? "agree" : "disagree" }));
 }
 
+function ages() {
+  const labels = points.labels.filter((l) => l !== "unknown");
+  $("ages").replaceChildren(
+    ...AGES.map((from, b) => {
+      const to = AGES[b + 1] ?? Infinity;
+      const name = to === Infinity ? `${from}+` : `${from}–${to - 1}`;
+      const rows = fink.filter((f, i) => f !== "unlabelled" && points.days[i] >= from && points.days[i] < to);
+      const bar = el("div", { className: "bar" });
+      if (rows.length) {
+        bar.append(
+          ...labels.map((label) => {
+            const segment = el("div");
+            segment.dataset.label = label;
+            const share = (100 * rows.filter((f) => f === label).length) / rows.length;
+            Object.assign(segment.style, { height: `${share}%`, background: `var(${TOKENS[label]})` });
+            return segment;
+          }),
+        );
+      }
+      const column = el("div", { className: "column" });
+      Object.assign(column.dataset, { bin: name, n: rows.length });
+      column.append(bar, el("span", { textContent: name }));
+      return column;
+    }),
+  );
+}
+
+function svg(tag, attrs, text = "") {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.textContent = text;
+  return node;
+}
+
+function nodes(rows, side, scale) {
+  const [x, tx, anchor] = side ? [302, 316, "start"] : [90, 84, "end"];
+  const tops = {};
+  let y = 0;
+  for (const label of points.labels.filter((l) => l !== "unknown")) {
+    const h = rows.filter((r) => r[side] === label).length * scale;
+    if (!h) continue;
+    tops[label] = y;
+    $("flow").append(
+      svg("rect", { x, y, width: 8, height: h, style: `fill: var(${TOKENS[label]})` }),
+      svg("text", { x: tx, y: y + h / 2, "text-anchor": anchor }, NAMES[label]),
+    );
+    y += h + GAP;
+  }
+  return tops;
+}
+
+function flow() {
+  const alerce = points.alerce.map((a) => (a === null || points.labels[a] === "unknown" ? "unlabelled" : points.labels[a]));
+  const rows = fink.map((f, i) => [f, alerce[i]]).filter((pair) => !pair.includes("unlabelled"));
+  const labels = points.labels.filter((l) => l !== "unknown");
+  const scale = (200 - GAP * (labels.length - 1)) / rows.length;
+  const [left, right] = [0, 1].map((side) => nodes(rows, side, scale));
+  for (const f of labels) {
+    for (const a of labels) {
+      const n = rows.filter(([x, y]) => x === f && y === a).length;
+      if (!n) continue;
+      const [y0, y1, h] = [left[f], right[a], n * scale];
+      left[f] += h;
+      right[a] += h;
+      const g = svg("g", { "data-from": f, "data-to": a, "data-n": n });
+      const d = `M98 ${y0}C200 ${y0} 200 ${y1} 302 ${y1}V${y1 + h}C200 ${y1 + h} 200 ${y0 + h} 98 ${y0 + h}Z`;
+      g.append(svg("path", { d, style: `fill: var(${TOKENS[f]})` }));
+      if (f === "sn" && a === "sn") g.append(svg("text", { x: 200, y: (y0 + y1 + h) / 2, "text-anchor": "middle" }, n));
+      $("flow").append(g);
+    }
+  }
+}
+
 function render() {
   const css = getComputedStyle(document.documentElement);
   palette = Object.fromEntries(Object.entries(TOKENS).map(([k, t]) => [k, css.getPropertyValue(t).trim()]));
@@ -302,5 +378,7 @@ view.addEventListener("click", (e) => {
 addEventListener("resize", render);
 
 render();
+ages();
+flow();
 document.getElementById("date").textContent = views.date;
 document.getElementById("objects").textContent = points.id.length;

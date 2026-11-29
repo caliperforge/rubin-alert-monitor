@@ -21,6 +21,10 @@ main {
   main {
     grid-template-columns: 1fr 20rem;
   }
+
+  #charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 #field {
@@ -136,4 +140,50 @@ select {
 #card dd,
 #card p {
   margin: 0;
+}
+
+#charts {
+  display: grid;
+  gap: var(--sky-space-4);
+  margin-top: var(--sky-space-4);
+}
+
+#charts figure {
+  margin: 0;
+  min-width: 0;
+}
+
+#ages {
+  display: flex;
+  gap: var(--sky-space-1);
+}
+
+.column {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--sky-size-0);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  display: flex;
+  flex-direction: column-reverse;
+  height: 12rem;
+}
+
+#flow {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-size: 12px;
+}
+
+#flow text {
+  fill: currentColor;
+  dominant-baseline: middle;
+}
+
+#flow path {
+  fill-opacity: 0.5;
 }

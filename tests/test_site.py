@@ -147,3 +147,48 @@ def test_failed_data_fetch_is_an_error(browser, site, width, scheme):
     assert errors
     assert page.text_content("#date") == ""
     page.close()
+
+
+AGES = [0, 7, 14, 30, 60, 100, 150, 200, 300]
+BINS = ["0–6", "7–13", "14–29", "30–59", "60–99", "100–149", "150–199", "200–299", "300+"]
+
+
+def labelled(broker):
+    return {i for i, label in enumerate(POINTS[broker]) if label is not None and POINTS["labels"][label] != "unknown"}
+
+
+@pytest.mark.parametrize(("width", "scheme"), LOOKS)
+def test_age_columns_fill_to_100_percent(browser, site, width, scheme):
+    page, errors = loaded(browser, site, width, scheme)
+    counts = [0] * len(AGES)
+    for i in labelled("fink"):
+        counts[sum(POINTS["days"][i] >= edge for edge in AGES) - 1] += 1
+    columns = page.eval_on_selector_all(
+        "#ages .column",
+        """cs => cs.map((c) => [
+            c.dataset.bin,
+            Number(c.dataset.n),
+            c.querySelector('.bar').getBoundingClientRect().height,
+            [...c.querySelectorAll('.bar > div')].reduce((sum, d) => sum + d.getBoundingClientRect().height, 0),
+        ])""",
+    )
+    assert [c[0] for c in columns] == BINS
+    assert [c[1] for c in columns] == counts
+    assert all(counts)
+    for _, _, bar, segments in columns:
+        assert segments == pytest.approx(bar, abs=1)
+    field, charts = page.locator("#field").bounding_box(), page.locator("#charts").bounding_box()
+    assert field and charts
+    assert charts["y"] >= field["y"] + field["height"]
+    assert errors == []
+    page.close()
+
+
+def test_flow_both_supernova_count_matches_fixture(browser, site):
+    page, _ = loaded(browser, site, 1280, "light")
+    sn = POINTS["labels"].index("sn")
+    both = sum(f == a == sn for f, a in zip(POINTS["fink"], POINTS["alerce"]))
+    assert page.text_content("#flow [data-from='sn'][data-to='sn'] text") == str(both)
+    bands = page.eval_on_selector_all("#flow [data-n]", "gs => gs.map((g) => Number(g.dataset.n))")
+    assert sum(bands) == len(labelled("fink") & labelled("alerce"))
+    page.close()
