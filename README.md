@@ -78,6 +78,10 @@ The table at the end of `results/label_sanity.md` compares each of today's share
 
 `.github/workflows/daily.yml` runs the snapshot, `ingest_all` and the label checks at 11:00 UTC daily, and on manual dispatch, then commits `data/snapshots/<YYYY-MM-DD>.json.gz`, `data/objects`, `results/label_sanity.jsonl`, `results/label_sanity.md` and `data/points.json` to main. When no field returns rows, or the gzipped snapshot is over 50 MB, the job fails and commits nothing.
 
+## Page
+
+`.github/workflows/pages.yml` publishes `site/`, with its `sky-ui` submodule, and `data/views.json` and `data/points.json` under `data/` to GitHub Pages on each push to main and after each successful daily run.
+
 ## Combined run
 
 `uv run python -m alert_monitor.ingest_all` fetches Fink, ALeRCE and Lasair, merges their records, validates each against the sky-schema object schema, and writes `data/objects/<YYYY-MM-DD>.jsonl.gz`, one record per line, and `data/objects/<YYYY-MM-DD>.header.json`:
