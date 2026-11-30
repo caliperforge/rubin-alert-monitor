@@ -22,16 +22,16 @@ def test_checkout_fetches_submodules():
     assert STEPS["actions/checkout"]["with"] == {"submodules": True}
 
 
-def test_assemble_copies_site_and_only_the_page_data(tmp_path):
-    for path in ["site/index.html", "site/app.js", "site/style.css", "site/sky-ui/tokens.css",
-                 "data/views.json", "data/points.json", "data/objects/x.jsonl.gz"]:
+def test_assemble_copies_the_web_page_and_only_the_page_data(tmp_path):
+    for path in ["web/index.html", "site/index.html", "site/app.js", "data/views.json", "data/points.json",
+                 "data/hosts.json", "data/objects/x.jsonl.gz"]:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(path)
     subprocess.run(["bash", "-ec", STEPS["assemble"]["run"]], cwd=tmp_path, check=True)
     site = tmp_path / "_site"
     assert {str(p.relative_to(site)) for p in site.rglob("*") if p.is_file()} == {
-        "index.html", "app.js", "style.css", "sky-ui/tokens.css", "data/views.json", "data/points.json"}
-    assert sorted(p.name for p in (site / "data").iterdir()) == ["points.json", "views.json"]
+        "index.html", "data/views.json", "data/points.json", "data/hosts.json"}
+    assert (site / "index.html").read_text() == "web/index.html"
 
 
 def test_uploads_site_and_deploys_to_pages():

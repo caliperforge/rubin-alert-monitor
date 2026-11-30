@@ -29,9 +29,9 @@ jobs:
           submodules: true
       - name: assemble
         run: |
-          cp -r site _site
-          mkdir _site/data
-          cp data/views.json data/points.json _site/data/
+          mkdir -p _site/data
+          cp -r web/. _site/
+          cp data/views.json data/points.json data/hosts.json _site/data/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

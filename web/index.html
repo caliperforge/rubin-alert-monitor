@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Near and Far: the sky tonight</title>
+<meta name="description" content="Unconfirmed near-Earth asteroids tonight, and the Rubin Observatory deep fields, from CaliperForge's live monitors.">
+
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+/* Layout: Lost tonight opens on a full-width night sky (Hammer projection) with the real Milky Way band, ecliptic and the Guatemala horizon for a chosen hour; detail sections follow on the page ground. */
+:root{
+  --bg:#f3f4f7; --panel:#ffffff; --ink:#141824; --muted:#5b6275; --line:#d9dce5; --grid:#e7e9ef;
+  --near:#c2410c; --far:#1d4ed8; --ok:#15803d; --warn:#b45309; --bad:#b91c1c;
+  --night:#05070d; --night-ink:#e8eaf3; --night-muted:#8a92a8; --night-line:rgba(160,175,215,.14); --star:#fff3df; --amber:#f5a524; --ecl:#7fb2ff;
+  --display:"Instrument Serif",Georgia,serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b0e16; --panel:#121725; --ink:#e7e9f2; --muted:#9aa1b5; --line:#262d40; --grid:#1c2232;
+  --near:#fb923c; --far:#7aa2ff; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b0e16; --panel:#121725; --ink:#e7e9f2; --muted:#9aa1b5; --line:#262d40; --grid:#1c2232;
+  --near:#fb923c; --far:#7aa2ff; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; color-scheme:dark}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.inner{max-width:1180px;margin:0 auto}
+.topbar{padding-block:18px 0;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{font:inherit;font-size:14px;font-weight:500;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected="true"]{border-color:currentColor}
+.tabs button.near[aria-selected="true"]{color:var(--near)}
+.tabs button.far[aria-selected="true"]{color:var(--far)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--far);outline-offset:2px}
+
+/* night sky hero */
+.night{background:radial-gradient(120% 90% at 50% 40%,#0b1122 0%,var(--night) 70%);color:var(--night-ink);margin-top:16px}
+.night .inner{padding-block:28px 22px;display:grid;gap:14px}
+.hero-head{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(40px,7vw,72px);line-height:1;margin:0;letter-spacing:-.01em}
+h1 em{font-style:italic;color:var(--amber)}
+.counts{display:flex;gap:12px 28px;flex-wrap:wrap;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.counts div{display:grid;gap:2px}
+.counts b{font-size:clamp(20px,4vw,26px);font-weight:500;color:var(--night-ink)}
+.counts span{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--night-muted)}
+.counts .amber b{color:var(--amber)}
+.skywrap{position:relative;width:100%;aspect-ratio:2/1;max-width:100%}
+.skywrap canvas,.skywrap svg{position:absolute;inset:0;width:100%;height:100%}
+.skywrap svg text{font-family:var(--mono);font-size:11px;fill:var(--night-muted)}
+.dot{cursor:pointer}
+.dot .core{transition:r .15s}
+.dot.dim{opacity:.28}
+.dot.hot .core{stroke:#fff;stroke-width:1.5}
+.tip{position:absolute;pointer-events:none;min-width:220px;max-width:260px;background:rgba(10,14,26,.94);border:1px solid rgba(160,175,215,.28);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--night-ink);box-shadow:0 12px 32px rgba(0,0,0,.5);backdrop-filter:blur(6px);display:grid;gap:8px;z-index:3}
+.tip.pinned{pointer-events:auto}
+.tip h4{margin:0;font-family:var(--mono);font-size:15px;font-weight:500;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tip dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-variant-numeric:tabular-nums}
+.tip dt{color:var(--night-muted)}
+.tip dd{margin:0;text-align:right;font-family:var(--mono)}
+.tip .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.tip .bar i{display:block;height:100%;background:var(--amber)}
+.tip a{color:var(--ecl);font-size:12px}
+.pill{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid currentColor}
+.up{color:#86efac}.down{color:var(--night-muted)}.late{color:var(--amber)}
+.controls{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;justify-content:space-between;font-size:12px;color:var(--night-muted)}
+.slider{display:flex;align-items:center;gap:12px;flex:1 1 320px}
+.slider input{flex:1;accent-color:var(--amber)}
+.slider output{font-family:var(--mono);color:var(--night-ink);min-width:9ch}
+.key{display:flex;gap:16px;flex-wrap:wrap}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.night .inner{position:relative}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.field{margin:0;display:grid;gap:8px;min-width:0}
+.field canvas{width:100%;aspect-ratio:1/1;border-radius:50%;display:block;box-shadow:0 0 0 1px rgba(160,175,215,.18),0 0 40px rgba(90,110,200,.12);cursor:crosshair}
+.field figcaption{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:12px;color:var(--night-muted)}
+.field figcaption b{font-family:var(--mono);font-weight:500;color:var(--night-ink);font-size:13px}
+.field .fc{margin-left:auto;font-family:var(--mono)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font:inherit;font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid rgba(160,175,215,.28);background:transparent;color:var(--night-muted);cursor:pointer}
+.chips button[aria-pressed="true"]{color:var(--night-ink);border-color:var(--amber)}
+.play{font:inherit;width:34px;height:34px;border-radius:50%;border:1px solid rgba(160,175,215,.35);background:transparent;color:var(--night-ink);cursor:pointer;flex:none}
+.lab{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.err{color:var(--amber);font-size:13px}
+.fbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.seg{display:flex;gap:4px;flex-wrap:wrap;background:rgba(160,175,215,.06);border:1px solid rgba(160,175,215,.16);border-radius:999px;padding:4px}
+.seg button{font:inherit;font-size:13px;padding:6px 14px;border-radius:999px;border:0;background:transparent;color:var(--night-muted);cursor:pointer;display:inline-flex;gap:8px;align-items:baseline}
+.seg button small{font-family:var(--mono);font-size:11px;opacity:.7}
+.seg button[aria-pressed="true"]{background:rgba(255,179,64,.14);color:var(--night-ink)}
+.seg.small button{font-size:12px;padding:4px 10px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;align-items:start}
+@media (max-width:820px){.stage{grid-template-columns:1fr}}
+.scene{position:relative;width:100%;aspect-ratio:1/1;max-height:78vh;border-radius:14px;background:radial-gradient(60% 60% at 50% 45%,#0d1530 0%,#04060c 75%);box-shadow:inset 0 0 0 1px rgba(160,175,215,.14);overflow:hidden}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+.scene canvas:active{cursor:grabbing}
+.axis span{position:absolute;transform:translate(6px,-50%);font-family:var(--mono);font-size:11px;color:var(--night-muted);pointer-events:none;white-space:nowrap}
+.axis span.hot{color:var(--amber)}
+.hint{position:absolute;left:14px;bottom:12px;font-size:11px;color:var(--night-muted);pointer-events:none}
+.zoom{position:absolute;right:12px;bottom:12px;display:grid;gap:6px}
+.zoom button{width:32px;height:32px;border-radius:8px;border:1px solid rgba(160,175,215,.3);background:rgba(10,14,26,.7);color:var(--night-ink);font:inherit;font-size:16px;cursor:pointer}
+.dims{position:absolute;left:14px;top:12px;font-size:11px;letter-spacing:.04em;color:var(--night-muted);pointer-events:none}
+.side{display:grid;gap:12px;align-content:start}
+.sidebox{border:1px solid rgba(160,175,215,.14);border-radius:12px;padding:12px 14px;display:grid;gap:8px;background:rgba(10,14,26,.5)}
+.sidebox h3{font-family:var(--mono);font-weight:500;font-size:16px;color:var(--night-ink)}
+.fsub{font-size:12px;color:var(--night-muted)}
+.slabel{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--night-muted);display:flex;justify-content:space-between;gap:8px}
+.slabel output{font-family:var(--mono);text-transform:none;letter-spacing:0;color:var(--night-ink)}
+.tog{font-size:12px;color:var(--night-muted);display:flex;gap:8px;align-items:center;cursor:pointer}
+.tog input{accent-color:var(--amber)}
+.lg{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:13px;color:var(--night-ink)}
+.lg i{width:9px;height:9px;border-radius:50%}
+.lgnote{font-size:11px;color:var(--night-muted);margin-top:2px}
+.tip .zs{display:block;font-size:11px;color:var(--night-muted)}
+.zramp{display:grid;gap:4px;margin-top:6px}
+.zramp i{display:block;height:8px;border-radius:4px}
+.zramp span{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--night-muted)}
+.zramp b{font-weight:400}
+.axis span.hot{color:var(--amber)}
+.lg b{font-family:var(--mono);font-weight:400;color:var(--night-muted);font-size:12px}
+.side .slider{flex:none}
+.k-dot{width:9px;height:9px;border-radius:50%;background:var(--star);box-shadow:0 0 8px 2px rgba(255,217,160,.6)}
+.k-ring{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--amber)}
+.k-ecl{width:16px;border-top:1.5px dashed var(--ecl)}
+.k-mw{width:16px;height:8px;border-radius:2px;background:linear-gradient(90deg,rgba(150,170,220,.05),rgba(150,170,220,.35),rgba(150,170,220,.05))}
+
+/* page ground */
+main{padding-block:24px 48px}
+main .inner{display:grid;gap:16px}
+.lane{display:grid;gap:16px}
+h2{font-family:var(--display);font-weight:400;font-size:28px;margin:0}
+h3{font-size:14px;font-weight:600;margin:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px;min-width:0}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:4px}
+.tile .v{font-family:var(--mono);font-size:26px;font-variant-numeric:tabular-nums}
+.tile .k{font-size:12px;color:var(--muted)}
+svg{display:block;width:100%;height:auto}
+.plain svg text{fill:var(--muted);font-family:var(--mono);font-size:11px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:500;color:var(--muted);font-size:12px}
+td.id{font-family:var(--mono)}
+tbody tr{cursor:pointer}
+tbody tr:hover,tbody tr.hot{background:color-mix(in srgb,var(--near) 10%,transparent)}
+td.late{color:var(--warn)}
+.lede{max-width:64ch;margin:0;font-size:15px;line-height:1.5;color:var(--night-muted)}
+.lede b{color:var(--night-ink);font-weight:500}
+footer{padding-block:0 40px;font-size:12px;color:var(--muted)}
+footer p{margin:0 0 6px;max-width:80ch}
+footer a{color:inherit}
+@media (prefers-reduced-motion:reduce){.dot .core{transition:none}}
+</style>
+</head><body>
+<div class="gut"><div class="inner topbar">
+  <div class="eyebrow" id="stamp">Loading</div>
+  <div class="tabs" role="tablist">
+    <button class="near" role="tab" id="t-near" aria-selected="true" aria-controls="near">Near · asteroids</button>
+    <button class="far" role="tab" id="t-far" aria-selected="false" aria-controls="far">Far · deep fields</button>
+  </div>
+</div></div>
+
+<div id="near" role="tabpanel" aria-labelledby="t-near">
+  <section class="night gut"><div class="inner">
+    <div class="hero-head">
+      <h1>Lost <em>tonight</em></h1>
+      <div class="counts" id="counts"></div>
+    </div>
+    <p class="lede">Each dot is a newly spotted object that <b>might be a near-Earth asteroid</b> and is waiting for a second look. If no telescope finds it again within a few days, nobody can say where it went: it is lost. Rings mark the ones unseen for more than a day. Hover or tap a dot for its size.</p>
+    <div class="skywrap" id="sky">
+      <canvas id="skycanvas" aria-hidden="true"></canvas>
+      <svg id="skysvg" role="img" aria-label="Sky map of unconfirmed near-Earth objects"></svg>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="controls">
+      <label class="slider" for="hour">Sky from Guatemala at
+        <input type="range" id="hour" min="0" max="11" step="0.25" value="3">
+        <output id="hourOut"></output>
+      </label>
+      <div class="key"><span><i class="k-dot"></i>Size · glow = brightness</span><span><i class="k-ring"></i>Unseen 1 d+</span><span><i class="k-ecl"></i>Ecliptic</span><span><i class="k-mw"></i>Milky Way</span></div>
+    </div>
+  </div></section>
+
+  <main class="gut"><div class="inner lane">
+    <div class="row">
+      <div class="panel plain">
+        <h3>Per day</h3>
+        <div class="legend"><span><span class="sw" style="background:var(--near)"></span>Added</span><span><span class="sw" style="background:var(--muted)"></span>Removed</span></div>
+        <div id="nw-days"></div>
+      </div>
+      <div class="panel plain">
+        <h3 id="out-h">Outcomes</h3>
+        <div id="nw-funnel"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>List</h3>
+      <div class="scroll"><table id="nw-table"></table></div>
+    </div>
+  </div></main>
+</div>
+
+<div id="far" role="tabpanel" aria-labelledby="t-far" hidden>
+  <section class="night gut"><div class="inner">
+    <div class="hero-head">
+      <h1>Deep <em>fields</em></h1>
+      <div class="counts" id="rb-counts"></div>
+    </div>
+    <p class="lede">Each point is something that <b>changed brightness</b> in one of four patches of sky the Rubin Observatory in Chile keeps returning to: exploding stars, feeding black holes, variable stars. Depth is how far away its home galaxy is. Light from the deepest points left before the Earth formed.</p>
+    <div class="fbar">
+      <div class="seg" id="fieldsel" role="group" aria-label="Field"></div>
+      <div class="seg" id="viewsel" role="group" aria-label="View">
+        <button type="button" data-v="2d" aria-pressed="false">Flat</button>
+        <button type="button" data-v="3d" aria-pressed="true">3D</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="scene" id="scene">
+        <canvas id="gl" aria-label="Objects in the selected Rubin deep field"></canvas>
+        <div class="axis" id="axis"></div>
+        <div class="tip" id="ftip" hidden></div>
+        <div class="hint" id="hint">Drag to turn · scroll to zoom · double-click to reset</div>
+        <div class="zoom"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button></div>
+        <div class="dims" id="dims"></div>
+      </div>
+      <aside class="side">
+        <div class="sidebox">
+          <h3 id="fname"></h3>
+          <div class="fsub" id="fsub"></div>
+        </div>
+        <div class="sidebox">
+          <div class="slabel">Show</div>
+          <div class="chips" id="chips" role="group" aria-label="Show"></div>
+          <label class="tog"><input type="checkbox" id="unk"> Unlabelled</label>
+        </div>
+        <div class="sidebox" id="heightbox">
+          <div class="slabel">Height</div>
+          <div class="seg small" id="zsel" role="group" aria-label="Height">
+            <button type="button" data-z="dist" aria-pressed="true">Distance</button>
+            <button type="button" data-z="dw" aria-pressed="false">Days watched</button>
+            <button type="button" data-z="td" aria-pressed="false">First seen</button>
+          </div>
+          <label class="tog" id="nodistbox"><input type="checkbox" id="nodist"> Without a distance <span id="nodistn"></span></label>
+        </div>
+        <div class="sidebox">
+          <div class="slabel">Colour</div>
+          <div class="seg small" id="colsel" role="group" aria-label="Colour">
+            <button type="button" data-c="label" aria-pressed="true">Fink label</button>
+            <button type="button" data-c="z" aria-pressed="false">Redshift</button>
+          </div>
+        </div>
+        <div class="sidebox">
+          <div class="slabel">First seen by <output id="tdayOut"></output></div>
+          <div class="slider"><button type="button" class="play" id="play" aria-label="Play">▶</button><input type="range" id="tday" aria-label="First seen by"></div>
+        </div>
+        <div class="sidebox" id="legend"></div>
+      </aside>
+    </div>
+  </div></section>
+
+  <main class="gut"><div class="inner lane">
+    <div class="row">
+      <div class="panel plain">
+        <h3>Fink label by age</h3>
+        <div class="legend" id="age-legend"></div>
+        <div id="rb-age"></div>
+      </div>
+      <div class="panel plain">
+        <h3>Fink → ALeRCE</h3>
+        <div id="rb-sankey"></div>
+      </div>
+    </div>
+  </div></main>
+</div>
+
+<footer class="gut"><div class="inner">
+  <p>Near: the Minor Planet Center's NEO Confirmation Page, which we check every 15 minutes; this page shows the check stamped at the top. Sizes are estimated from brightness. Far: Rubin Observatory alerts through the Fink and ALeRCE brokers; labels are the brokers' automatic guesses, and distances are estimates from the likeliest host galaxy in the DESI Legacy Surveys. None of it is hand-checked.</p>
+  <p>Built by CaliperForge · <a href="https://github.com/caliperforge/neo-watch">neo-watch</a> · <a href="https://github.com/caliperforge/rubin-alert-monitor">rubin-alert-monitor</a></p>
+</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let D = null;
+let POLL = null;
+const LAT = 14.63, LON = -90.51;            // Guatemala City
+let NIGHT0 = null;                          // 18:00 Guatemala time of the night shown
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = n => n.toLocaleString('en-US');
+const pct = x => (x*100).toFixed(1)+'%';
+const R = Math.PI/180;
+const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function svgIn(w,h,host){const s=el('svg',{viewBox:`0 0 ${w} ${h}`,role:'img'});host.replaceChildren(s);return s;}
+
+/* ---------- astronomy ---------- */
+const diam = h => 1329/Math.sqrt(0.14)*Math.pow(10,-h/5)*1000;           // metres, albedo 0.14
+const sizeTxt = m => m>=1000 ? (m/1000).toFixed(1)+' km' : m>=100 ? Math.round(m/10)*10+' m' : Math.round(m)+' m';
+const likeTxt = m => m<7?'a car':m<25?'a house':m<60?'a city block':m<150?'a stadium':m<400?'a skyscraper':m<1000?'a small hill':'a mountain';
+function lst(date){ const jd=date.getTime()/86400000+2440587.5; return ((280.46061837+360.98564736629*(jd-2451545)+LON)%360+360)%360; }
+function alt(raDeg,dec,L){ const ha=(L-raDeg)*R; return Math.asin(Math.sin(LAT*R)*Math.sin(dec*R)+Math.cos(LAT*R)*Math.cos(dec*R)*Math.cos(ha))/R; }
+// galactic latitude/longitude of an equatorial position (J2000)
+function gal(ra,dec){ const a=ra*R,d=dec*R, ap=192.85948*R, dp=27.12825*R, lo=122.93192*R;
+  const sb=Math.sin(d)*Math.sin(dp)+Math.cos(d)*Math.cos(dp)*Math.cos(a-ap);
+  const b=Math.asin(sb); const y=Math.cos(d)*Math.sin(a-ap), x=Math.sin(d)*Math.cos(dp)-Math.cos(d)*Math.sin(dp)*Math.cos(a-ap);
+  return [((lo-Math.atan2(y,x))/R+360)%360, b/R]; }
+function eclToEq(lam){ const e=23.4393*R, l=lam*R; return [((Math.atan2(Math.sin(l)*Math.cos(e),Math.cos(l))/R)+360)%360, Math.asin(Math.sin(e)*Math.sin(l))/R]; }
+
+/* Hammer projection, RA increasing to the left, 0h at the centre */
+function proj(ra,dec,W,H){ let lam=-(((ra+180)%360)-180)*R, phi=dec*R; const z=Math.sqrt(1+Math.cos(phi)*Math.cos(lam/2));
+  return [W/2+(W/2-6)*(Math.cos(phi)*Math.sin(lam/2)/z), H/2-(H/2-6)*(Math.sin(phi)/z)]; }
+function unproj(px,py,W,H){ const x=(px-W/2)/(W/2-6)*2*Math.SQRT2, y=-(py-H/2)/(H/2-6)*Math.SQRT2;
+  if((x*x)/8+(y*y)/2>1) return null; const z=Math.sqrt(1-(x/4)**2-(y/2)**2);
+  const lam=2*Math.atan2(z*x,2*(2*z*z-1)), phi=Math.asin(z*y); return [((-lam/R)+360)%360, phi/R]; }
+
+/* ---------- sky ---------- */
+let objs = [];
+const sky=document.getElementById('sky'), cv=document.getElementById('skycanvas'), sv=document.getElementById('skysvg'), tip=document.getElementById('tip');
+const hour=document.getElementById('hour'), hourOut=document.getElementById('hourOut');
+let pinned=null, current=null;
+const atTime=()=>new Date(NIGHT0.getTime()+hour.value*3600000);
+function gtLabel(d){ const g=new Date(d.getTime()-6*3600000); return String(g.getUTCHours()).padStart(2,'0')+':'+String(g.getUTCMinutes()).padStart(2,'0')+' GT'; }
+
+function paintSky(){
+  const W=Math.round(sky.clientWidth), H=Math.round(sky.clientHeight), dpr=Math.min(2,window.devicePixelRatio||1); if(!W||!H) return;
+  cv.width=W*dpr; cv.height=H*dpr; const ctx=cv.getContext('2d'); ctx.scale(dpr,dpr);
+  const L=lst(atTime()), step=W>700?3:2, img=ctx.createImageData(Math.ceil(W/step),Math.ceil(H/step)); const px=img.data;
+  for(let j=0;j<img.height;j++) for(let i=0;i<img.width;i++){
+    const p=unproj(i*step,j*step,W,H), k=(j*img.width+i)*4; if(!p){px[k+3]=0;continue;}
+    const [ra,dec]=p, [l,b]=gal(ra,dec);
+    const core=Math.exp(-(((Math.min(l,360-l))/55)**2));
+    const mw=Math.exp(-((b/(7+5*core))**2))*(.35+.65*core);
+    const a=alt(ra,dec,L), below=a<0;
+    let r=14+70*mw, g=20+80*mw, bl=38+120*mw;
+    if(below){ r*=.35; g*=.35; bl*=.4; }
+    px[k]=r; px[k+1]=g; px[k+2]=bl; px[k+3]=255;
+  }
+  const off=document.createElement('canvas'); off.width=img.width; off.height=img.height; off.getContext('2d').putImageData(img,0,0);
+  ctx.imageSmoothingEnabled=true; ctx.drawImage(off,0,0,W,H);
+}
+
+function drawSky(){
+  const W=sky.clientWidth, H=sky.clientHeight, L=lst(atTime()); if(!W) return;
+  sv.setAttribute('viewBox',`0 0 ${W} ${H}`); sv.replaceChildren();
+  const defs=el('defs',{},sv), f=el('filter',{id:'glow',x:'-150%',y:'-150%',width:'400%',height:'400%'},defs); el('feGaussianBlur',{stdDeviation:4},f);
+  const line=css('--night-line');
+  const path=(pts)=>pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join('');
+  for(let d=-60;d<=60;d+=30){ const pts=[]; for(let ra=-179.9;ra<=180;ra+=2) pts.push(proj((ra+360)%360,d,W,H)); el('path',{d:path(pts),fill:'none',stroke:line},sv); }
+  for(let ra=0;ra<360;ra+=30){ const pts=[]; for(let d=-90;d<=90;d+=2) pts.push(proj(ra,d,W,H)); el('path',{d:path(pts),fill:'none',stroke:line},sv); }
+  const edge=[]; for(let d=-90;d<=90;d+=2) edge.push(proj(180.0001,d,W,H)); for(let d=90;d>=-90;d-=2) edge.push(proj(179.9999,d,W,H));
+  el('path',{d:path(edge)+'Z',fill:'none',stroke:'rgba(160,175,215,.3)'},sv);
+  for(let ra=30;ra<360;ra+=(W<600?60:30)){ const [x,y]=proj(ra,0,W,H); el('text',{x,y:y+14,'text-anchor':'middle'},sv).textContent=(ra/15)+'h'; }
+  [-60,-30,30,60].forEach(d=>{ const [x,y]=proj(0,d,W,H); el('text',{x:x+4,y:y-4},sv).textContent=(d>0?'+':'')+d+'°'; });
+  // ecliptic
+  const ecl=[]; for(let lam=0;lam<=360;lam+=2) ecl.push(eclToEq(lam)); ecl.sort((a,b)=>((a[0]+180)%360)-((b[0]+180)%360));
+  el('path',{d:path(ecl.map(([ra,dec])=>proj(ra,dec,W,H))),fill:'none',stroke:css('--ecl'),'stroke-width':1.2,'stroke-dasharray':'5 5',opacity:.55},sv);
+  // objects: biggest first so small ones stay on top
+  const g=el('g',{},sv);
+  [...objs].sort((a,b)=>(b.m??0)-(a.m??0)).forEach(o=>{
+    const [x,y]=proj(o.raDeg,o.dec,W,H), scale=Math.max(.6,W/1100);
+    const r=(o.m? Math.min(13,Math.max(2,1.6+2.4*Math.log10(Math.max(o.m,1)))) : 3)*scale;
+    const glow=Math.min(1,Math.max(.12,(23.5-o.v)/5.5)), up=alt(o.raDeg,o.dec,L)>0;
+    const d=el('g',{class:'dot'+(up?'':' dim'),tabindex:0,'data-id':o.id},g);
+    el('circle',{cx:x,cy:y,r:r*2.2,fill:'#ffd9a0',opacity:glow*.6,filter:'url(#glow)'},d);
+    el('circle',{class:'core',cx:x,cy:y,r,fill:css('--star'),'fill-opacity':.25+.75*glow},d);
+    if(o.unseen>1) el('circle',{cx:x,cy:y,r:r+4,fill:'none',stroke:css('--amber'),'stroke-width':1.4},d);
+    el('circle',{cx:x,cy:y,r:Math.max(r+6,12),fill:'transparent'},d);   // easier hover target
+    d.addEventListener('mouseenter',()=>show(o,x,y));
+    d.addEventListener('focus',()=>show(o,x,y));
+    d.addEventListener('mouseleave',()=>{ if(!pinned) hide(); });
+    d.addEventListener('blur',()=>{ if(!pinned) hide(); });
+    d.addEventListener('click',e=>{ e.stopPropagation(); pinned = pinned===o.id?null:o.id; show(o,x,y); tip.classList.toggle('pinned',!!pinned); });
+  });
+  if(current){ const o=objs.find(q=>q.id===current); if(o){ const [x,y]=proj(o.raDeg,o.dec,W,H); show(o,x,y); } }
+}
+
+function show(o,x,y){
+  current=o.id; const L=lst(atTime()), a=alt(o.raDeg,o.dec,L);
+  const status = a>0 ? `<span class="pill up">Up ${Math.round(a)}°</span>` : `<span class="pill down">Below horizon</span>`;
+  tip.innerHTML=`<h4>${o.id}${status}</h4>
+    <dl>
+      <dt>Size</dt><dd>${o.m?'~'+sizeTxt(o.m):'n/a'}</dd>
+      <dt>About</dt><dd>${o.m?likeTxt(o.m):''}</dd>
+      <dt>Brightness</dt><dd>V ${o.v}</dd>
+      <dt>NEO score</dt><dd>${o.score}%</dd>
+      <dt>Observations</dt><dd>${o.nobs} over ${o.arc<1? (o.arc*24).toFixed(1)+' h' : o.arc+' d'}</dd>
+      <dt>Last seen</dt><dd class="${o.unseen>1?'late':''}">${o.unseen<1? Math.round(o.unseen*24)+' h ago' : o.unseen.toFixed(1)+' d ago'}</dd>
+      <dt>Position</dt><dd>${o.ra.toFixed(2)}h ${o.dec>0?'+':''}${o.dec.toFixed(1)}°</dd>
+    </dl>
+    <div class="bar" title="NEO score"><i style="width:${o.score}%"></i></div>
+    ${pinned?'<a href="https://www.minorplanetcenter.net/iau/NEO/toconfirm_tabular.html" target="_blank" rel="noopener">Open the MPC confirmation page</a>':''}`;
+  tip.hidden=false;
+  const W=sky.clientWidth, H=sky.clientHeight, tw=tip.offsetWidth, th=tip.offsetHeight;
+  tip.style.left=Math.min(Math.max(8,x+16+tw>W? x-tw-16 : x+16),W-tw-8)+'px';
+  tip.style.top=Math.min(Math.max(8,y-th/2),H-th-8)+'px';
+  document.querySelectorAll('.dot').forEach(d=>d.classList.toggle('hot',d.dataset.id===o.id));
+  document.querySelectorAll('#nw-table tbody tr').forEach(r=>r.classList.toggle('hot',r.dataset.id===o.id));
+}
+function hide(){ current=null; tip.hidden=true; tip.classList.remove('pinned'); document.querySelectorAll('.hot').forEach(n=>n.classList.remove('hot')); }
+sky.addEventListener('click',()=>{ pinned=null; hide(); });
+
+function renderSky(){ if(!NIGHT0) return; hourOut.textContent=gtLabel(atTime()); paintSky(); drawSky(); }
+hour.addEventListener('input',renderSky);
+new ResizeObserver(()=>renderSky()).observe(sky);
+
+/* ---------- counts, charts, table ---------- */
+let out=null, left=0;
+const dm = iso => new Date(iso+(iso.length===10?'T12:00:00Z':'')).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'America/Guatemala'});
+function counts(){
+  document.getElementById('counts').innerHTML=[
+    [objs.length,'Waiting'],[objs.filter(o=>o.unseen>1).length,'Unseen 1 d+','amber'],[out.lost,'Lost since '+dm(D.since)],[gtLabel(POLL),'Last check, '+dm(D.polled_at)]
+  ].map(([v,k,c])=>`<div class="${c||''}"><b>${v}</b><span>${k}</span></div>`).join('');
+  document.getElementById('out-h').textContent='Outcomes since '+dm(D.since);
+}
+
+function dayBars(){
+  const rows=D.days, W=520,H=230,p=34, s=svgIn(W,H,document.getElementById('nw-days'));
+  const max=Math.max(...rows.flatMap(r=>[r.appeared,r.vanished])), top=Math.ceil(max/20)*20;
+  const bw=(W-2*p)/rows.length, yv=v=>H-p-v/top*(H-2*p);
+  for(let v=0;v<=top;v+=top/4){ el('line',{x1:p,x2:W-8,y1:yv(v),y2:yv(v),stroke:css('--grid')},s); el('text',{x:p-6,y:yv(v)+4,'text-anchor':'end'},s).textContent=v; }
+  rows.forEach((r,i)=>{ const x0=p+i*bw+2, w=(bw-6)/2;
+    el('title',{},el('rect',{x:x0,y:yv(r.appeared),width:w,height:H-p-yv(r.appeared),rx:1.5,fill:css('--near')},s)).textContent=`${r.day}: ${r.appeared} added`;
+    el('title',{},el('rect',{x:x0+w+2,y:yv(r.vanished),width:w,height:H-p-yv(r.vanished),rx:1.5,fill:css('--muted')},s)).textContent=`${r.day}: ${r.vanished} removed`;
+    if(i%2===0) el('text',{x:x0+w,y:H-p+16,'text-anchor':'middle'},s).textContent=r.day.slice(8); });
+  el('text',{x:W-8,y:H-2,'text-anchor':'end'},s).textContent='day of month, UTC';
+}
+function funnel(){
+  const rows=[['Confirmed NEO',out.confirmed_neo,'--ok'],['Not an NEO',out.not_neo,'--muted'],['Lost',out.lost,'--warn'],['Unresolved',out.unresolved,'--line']];
+  const W=520,H=rows.length*44+10, s=svgIn(W,H,document.getElementById('nw-funnel')), lab=110;
+  rows.forEach(([k,v,c],i)=>{ const y=8+i*44, w=(W-lab-80)*v/left;
+    el('text',{x:0,y:y+20},s).textContent=k; el('rect',{x:lab,y:y+6,width:Math.max(w,2),height:20,rx:3,fill:css(c)},s);
+    el('text',{x:lab+w+8,y:y+21},s).textContent=`${v} · ${pct(v/left)}`; });
+}
+function table(){
+  const rows=[...objs].sort((a,b)=>b.unseen-a.unseen);
+  const t=document.getElementById('nw-table');
+  t.innerHTML='<thead><tr><th>Object</th><th>Last seen</th><th>Size</th><th>V</th><th>Score</th><th>Obs</th></tr></thead><tbody>'+
+    rows.map(o=>`<tr data-id="${o.id}"><td class="id">${o.id}</td><td class="${o.unseen>1?'late':''}">${o.unseen<1?Math.round(o.unseen*24)+' h':o.unseen.toFixed(1)+' d'}</td><td>${o.m?'~'+sizeTxt(o.m):''}</td><td>${o.v}</td><td>${o.score}</td><td>${o.nobs}</td></tr>`).join('')+'</tbody>';
+  t.querySelectorAll('tbody tr').forEach(r=>{
+    r.addEventListener('mouseenter',()=>{ const o=objs.find(q=>q.id===r.dataset.id), [x,y]=proj(o.raDeg,o.dec,sky.clientWidth,sky.clientHeight); show(o,x,y); });
+    r.addEventListener('mouseleave',()=>{ if(!pinned) hide(); });
+    r.addEventListener('click',()=>{ pinned=r.dataset.id; tip.classList.add('pinned'); sky.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'}); const o=objs.find(q=>q.id===pinned), [x,y]=proj(o.raDeg,o.dec,sky.clientWidth,sky.clientHeight); show(o,x,y); });
+  });
+}
+
+/* ---------- Rubin: deep fields, flat and 3D ---------- */
+let M = {fields:[{name:'COSMOS',ra:150.66,dec:0.85},{name:'EDFS',ra:61.96,dec:-48.71},{name:'ELAIS-S1',ra:9.45,dec:-44.0},{name:'ECDFS',ra:53.1,dec:-28.1}], t0:'2025-06-01', tmin:0, tmax:1, count:0, pair:[], agebins:[0,7,15,30,60,100,150,200,300,400], age:{}, old_sn:0, date:null};   // filled from data/points.json
+const LAB = ['unknown','sn','agn','variable','moving'];
+const LABNAME = {unknown:'Unlabelled',sn:'Supernova',agn:'AGN',variable:'Variable star',moving:'Moving'};
+const HEX = {sn:'#ffb340', agn:'#9a86ff', variable:'#2ee6c5', moving:'#ff6fb5', unknown:'#7d8aa8'};
+const RGB = Object.fromEntries(Object.entries(HEX).map(([k,h])=>[k,[1,3,5].map(i=>parseInt(h.slice(i,i+2),16))]));
+const FIELDNAME = {'COSMOS':'COSMOS field','EDFS':'Euclid Deep Field South','150+01':'Field at RA 150.7°, Dec +0.9°','ECDFS':'Extended Chandra Deep Field South','ELAIS-S1':'ELAIS South 1'};
+const T0 = Date.parse(M.t0+'T00:00:00Z');
+const dayTxt = d => new Date(T0+d*86400000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const monTxt = d => new Date(T0+d*86400000).toLocaleDateString('en-GB',{month:'short',year:'2-digit',timeZone:'UTC'});
+const labOf = c => LAB[c] ?? null;
+const LT=(()=>{ const n=4000, zmax=4, a=new Float32Array(n+1); let s=0; const E=z=>Math.sqrt(0.3*(1+z)**3+0.7);
+  for(let i=1;i<=n;i++){ const z0=(i-1)*zmax/n, z1=i*zmax/n; s+=0.5*(1/((1+z0)*E(z0))+1/((1+z1)*E(z1)))*(z1-z0); a[i]=s*13.968; } return a; })(); // Gly, Hubble time 13.97 Gyr
+const gly = z => LT[Math.min(4000,Math.round(z/4*4000))];
+const GLYMAX = 10;
+const EPOCHS=[[0,'here'],[2,'2 bn ly'],[4.6,'4.6 bn ly · Earth forms'],[8,'8 bn ly'],[10,'10 bn ly · cosmic noon']];
+const RS = 4100, HZ = 1.35, DWMAX = 420;
+let P=null, st={field:1, view:'3d', mode:'all', unk:false, z:'dist', nodist:false, color:'label', T:M.tmax}, F=null, three=null, pinnedK=null, spin=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+function farCounts(){ document.getElementById('rb-counts').innerHTML=[
+  [fmt(M.count),'Objects'],[fmt(M.old_sn),'Supernovae 200 d+','amber'],[M.pair.filter(p=>p[0]==='sn'&&p[1]==='sn').reduce((a,p)=>a+p[2],0),'Fink & ALeRCE agree SN']
+].map(([v,k,c])=>`<div class="${c||''}"><b>${v}</b><span>${k}</span></div>`).join(''); }
+
+/* controls */
+function seg(id,attr,cb){ const g=document.getElementById(id); g.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); cb(b.dataset[attr]); }); }
+const MODES=[['all','All'],['sn','Supernova'],['agn','AGN'],['variable','Variable'],['old','Supernova 200 d+']];
+document.getElementById('chips').innerHTML=MODES.map(([k,t])=>`<button type="button" data-m="${k}" aria-pressed="${k==='all'}">${t}</button>`).join('');
+seg('chips','m',m=>{ st.mode=m; refresh(); });
+seg('viewsel','v',v=>{ st.view=v; document.getElementById('heightbox').hidden = v==='2d'; document.getElementById('hint').textContent = v==='2d' ? 'Scroll to zoom · drag to move · double-click to reset' : 'Drag to turn · scroll to zoom · double-click to reset'; dims(); refresh(); });
+document.getElementById('zin').addEventListener('click',()=>zoomBy(1.4));
+document.getElementById('zout').addEventListener('click',()=>zoomBy(1/1.4));
+function dims(){ document.getElementById('dims').textContent = st.view==='2d' ? 'Position on the sky · field about 2° across' : (st.z==='dist' ? 'Looking out from here: the deeper a point, the farther its host galaxy (widths not to scale)' : 'Floor: position on the sky · Height: '+({dw:'days watched',td:'date first seen'})[st.z]); }
+seg('zsel','z',z=>{ st.z=z; document.getElementById('nodistbox').hidden = z!=='dist'; dims(); buildField(); });
+document.getElementById('unk').addEventListener('change',e=>{ st.unk=e.target.checked; refresh(); });
+document.getElementById('nodist').addEventListener('change',e=>{ st.nodist=e.target.checked; buildField(); });
+seg('colsel','c',c=>{ st.color=c; buildField(); });
+const tday=document.getElementById('tday'), tdayOut=document.getElementById('tdayOut'), play=document.getElementById('play');
+function farTime(){ tday.min=M.tmin; tday.max=M.tmax; tday.value=M.tmax; st.T=M.tmax; tdayOut.textContent=dayTxt(M.tmax); }
+tday.addEventListener('input',()=>{ st.T=+tday.value; tdayOut.textContent=dayTxt(st.T); refresh(); });
+let anim=null;
+play.addEventListener('click',()=>{
+  if(anim){ clearInterval(anim); anim=null; play.textContent='▶'; play.setAttribute('aria-label','Play'); return; }
+  play.textContent='❚❚'; play.setAttribute('aria-label','Pause'); if(st.T>=M.tmax) st.T=M.tmin;
+  anim=setInterval(()=>{ st.T=Math.min(M.tmax,st.T+3); tday.value=st.T; tdayOut.textContent=dayTxt(st.T); refresh();
+    if(st.T>=M.tmax){ clearInterval(anim); anim=null; play.textContent='▶'; play.setAttribute('aria-label','Play'); } },50);
+});
+
+/* data */
+function parse(buf){
+  const dv=new DataView(buf), n=buf.byteLength/28;
+  const o={n, td:new Uint16Array(n), f:new Uint8Array(n), dx:new Int16Array(n), dy:new Int16Array(n), dw:new Uint16Array(n), nobs:new Uint16Array(n), fk:new Uint8Array(n), al:new Uint8Array(n), sc:new Uint8Array(n), idlo:new Uint32Array(n), idhi:new Uint32Array(n), hk:new Uint8Array(n), z:new Float32Array(n), zlo:new Float32Array(n), zhi:new Float32Array(n)};
+  for(let i=0,p=0;i<n;i++,p+=28){ o.td[i]=dv.getUint16(p,true); o.f[i]=dv.getUint8(p+2); o.dx[i]=dv.getInt16(p+3,true); o.dy[i]=dv.getInt16(p+5,true);
+    o.dw[i]=dv.getUint16(p+7,true); o.nobs[i]=dv.getUint16(p+9,true); const c=dv.getUint8(p+11); o.fk[i]=c>>4; o.al[i]=c&15; o.sc[i]=dv.getUint8(p+12);
+    o.idlo[i]=dv.getUint32(p+13,true); o.idhi[i]=dv.getUint32(p+17,true); o.hk[i]=dv.getUint8(p+21); o.z[i]=dv.getUint16(p+22,true)/1000; o.zlo[i]=dv.getUint16(p+24,true)/1000; o.zhi[i]=dv.getUint16(p+26,true)/1000; }
+  return o;
+}
+
+/* three.js scene */
+const VS=`attribute float size; attribute float alpha; attribute vec3 col; attribute float delay; uniform float dpr; uniform float reveal; uniform vec3 apex; varying vec3 vC; varying float vA;
+void main(){ vC=col; float r=clamp(reveal*1.7-delay*0.7,0.0,1.0); r=r*r*(3.0-2.0*r); vA=alpha*r; vec3 p=mix(apex,position,r);
+  gl_PointSize = alpha>0.0 ? size*dpr*(0.6+0.4*r) : 0.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`;
+const FS=`varying vec3 vC; varying float vA;
+void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; float core=smoothstep(0.5,0.1,d); gl_FragColor=vec4(vC*(0.55+0.45*core), vA*core); }`;
+
+function initThree(){
+  const cv=document.getElementById('gl');
+  const r=new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
+  r.setClearColor(0x000000,0);
+  const scene=new THREE.Scene();
+  const persp=new THREE.PerspectiveCamera(32,1,0.05,50); persp.up.set(0,0,1);
+  const ortho=new THREE.OrthographicCamera(-1.12,1.12,1.12,-1.12,0.1,50); ortho.position.set(0,0,10); ortho.lookAt(0,0,0);
+  const mat=new THREE.ShaderMaterial({vertexShader:VS, fragmentShader:FS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, uniforms:{dpr:{value:Math.min(2,devicePixelRatio||1)},reveal:{value:0},apex:{value:new THREE.Vector3(0,0,1.35)}}});
+  const frame=new THREE.Group(); scene.add(frame);
+  three={r,scene,persp,ortho,mat,frame,points:null,az:-0.6,tilt:1.2,dist:4.8,idx:null,pos:null,cv,t0:performance.now()};
+  // hover marker: a bright point and its light path back to us
+  const selG=new THREE.BufferGeometry(); selG.setAttribute('position',new THREE.BufferAttribute(new Float32Array(3),3));
+  three.sel=new THREE.Points(selG,new THREE.PointsMaterial({color:0xffffff,size:13,sizeAttenuation:false,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending,map:dotTex()}));
+  const pathG=new THREE.BufferGeometry(); pathG.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
+  three.path=new THREE.Line(pathG,new THREE.LineDashedMaterial({color:0xffb340,dashSize:.03,gapSize:.02,transparent:true,opacity:.85}));
+  three.sel.visible=three.path.visible=false; three.sel.frustumCulled=three.path.frustumCulled=false; scene.add(three.sel); scene.add(three.path);
+  // drag to turn
+  let drag=null;
+  cv.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY,az:three.az,tilt:three.tilt,px:three.ortho.position.x,py:three.ortho.position.y,moved:false}; spin=false; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove',e=>{ if(drag){ const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>3) drag.moved=true; if(st.view==='3d'){ three.az=drag.az-dx*0.008; three.tilt=Math.min(1.45,Math.max(0.05,drag.tilt-dy*0.006)); } else { const k=2.24/three.ortho.zoom/cv.clientWidth; three.ortho.position.x=drag.px-dx*k; three.ortho.position.y=drag.py+dy*k; } return; } hover(e); });
+  cv.addEventListener('wheel',e=>{ e.preventDefault(); zoomBy(Math.exp(-e.deltaY*0.0015)); spin=false; },{passive:false});
+  cv.addEventListener('dblclick',()=>{ three.dist=4.8; three.ortho.zoom=1; three.ortho.position.set(0,0,10); three.ortho.updateProjectionMatrix(); });
+  cv.addEventListener('pointerup',e=>{ const was=drag&&drag.moved; drag=null; if(!was) clickPick(e); });
+  cv.addEventListener('pointerleave',()=>{ if(pinnedK===null) hideTip(); });
+  new ResizeObserver(size).observe(document.getElementById('scene'));
+  size(); loop();
+}
+function dotTex(){ const c=document.createElement('canvas'); c.width=c.height=64; const x=c.getContext('2d'), g=x.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.25,'rgba(255,230,180,.9)'); g.addColorStop(.5,'rgba(255,180,64,.25)'); g.addColorStop(1,'rgba(255,180,64,0)'); x.fillStyle=g; x.fillRect(0,0,64,64);
+  return new THREE.CanvasTexture(c); }
+function zoomBy(f){ if(st.view==='3d') three.dist=Math.min(9,Math.max(1.2,three.dist/f)); else { three.ortho.zoom=Math.min(12,Math.max(1,three.ortho.zoom*f)); if(three.ortho.zoom===1) three.ortho.position.set(0,0,10); three.ortho.updateProjectionMatrix(); } }
+function size(){ if(!three) return; const s=document.getElementById('scene'), w=s.clientWidth, h=s.clientHeight; if(!w) return; three.r.setPixelRatio(Math.min(2,devicePixelRatio||1)); three.r.setSize(w,h,false); three.persp.aspect=w/h; three.persp.updateProjectionMatrix(); const a=w/h; three.ortho.left=-1.12*Math.max(1,a); three.ortho.right=1.12*Math.max(1,a); three.ortho.top=1.12*Math.max(1,1/a); three.ortho.bottom=-1.12*Math.max(1,1/a); three.ortho.updateProjectionMatrix(); }
+function cam(){ return st.view==='3d'? three.persp : three.ortho; }
+const hasD = i => P.hk[i]>=2 && P.z[i]>0;
+const W0 = 0.1;                                   // cone width at "here" (not to scale)
+const fOf = i => Math.min(gly(P.z[i]),GLYMAX*1.08)/GLYMAX;
+const coneW = f => W0+(1-W0)*f;
+function zOf(i){ if(st.z==='dist') return hasD(i) ? HZ*(1-fOf(i)) : HZ+0.14; return st.z==='dw' ? Math.min(P.dw[i],DWMAX)/DWMAX*HZ : (P.td[i]-M.tmin)/(M.tmax-M.tmin)*HZ; }
+function wOf(i){ return st.z==='dist' && hasD(i) ? coneW(fOf(i)) : 1; }
+const ZRAMP=[[0,[190,215,255]],[0.3,[255,236,190]],[0.6,[255,190,90]],[1.0,[255,110,60]],[1.6,[214,40,90]]];
+function zColor(z){ for(let j=1;j<ZRAMP.length;j++){ const [z1,c1]=ZRAMP[j], [z0,c0]=ZRAMP[j-1]; if(z<=z1){ const u=(z-z0)/(z1-z0); return c0.map((v,k)=>v+(c1[k]-v)*u); } } return ZRAMP[ZRAMP.length-1][1]; }
+function colorOf(i){ return st.color==='z' ? (hasD(i)? zColor(P.z[i]) : [110,120,145]) : RGB[labOf(P.fk[i])||'unknown']; }
+
+function buildField(){
+  if(!P||!three) return;
+  if(three.points){ three.scene.remove(three.points); three.points.geometry.dispose(); }
+  three.frame.clear();
+  const idx=[]; for(let i=0;i<P.n;i++) if(P.f[i]===st.field) idx.push(i);
+  const n=idx.length, pos=new Float32Array(n*3), col=new Float32Array(n*3), del=new Float32Array(n);
+  idx.forEach((i,k)=>{ const w=wOf(i); pos[k*3]=-P.dx[i]/RS*w; pos[k*3+1]=P.dy[i]/RS*w; pos[k*3+2]=zOf(i); const c=colorOf(i); col[k*3]=c[0]/255; col[k*3+1]=c[1]/255; col[k*3+2]=c[2]/255; del[k]= st.z==='dist'&&hasD(i)? fOf(i)/1.08 : Math.random(); });
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('col',new THREE.BufferAttribute(col,3));
+  g.setAttribute('delay',new THREE.BufferAttribute(del,1)); g.setAttribute('size',new THREE.BufferAttribute(new Float32Array(n),1)); g.setAttribute('alpha',new THREE.BufferAttribute(new Float32Array(n),1));
+  three.points=new THREE.Points(g,three.mat); three.points.frustumCulled=false; three.scene.add(three.points); three.idx=idx; three.pos=pos;
+  three.mat.uniforms.apex.value.set(0,0, st.z==='dist'? HZ : HZ*0.5); three.t0=performance.now(); three.mat.uniforms.reveal.value = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0; hideTip();
+  // frame: floor and top rings, posts, and the 200-day plane
+  const ring=(z,color,op)=>{ const pts=[]; for(let a=0;a<=128;a++){ const t=a/128*Math.PI*2; pts.push(new THREE.Vector3(Math.cos(t)*1.04,Math.sin(t)*1.04,z)); } return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color,transparent:true,opacity:op})); };
+  const ringR=(z,rad,color,op)=>{ const pts=[]; for(let a=0;a<=128;a++){ const t=a/128*Math.PI*2; pts.push(new THREE.Vector3(Math.cos(t)*rad,Math.sin(t)*rad,z)); } const L=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color,transparent:true,opacity:op})); L.userData.only3d=true; return L; };
+  if(st.z==='dist'){
+    // the light cone: "here" at the top, 10 billion light-years at the bottom
+    EPOCHS.forEach(([g])=>{ const f=g/GLYMAX; three.frame.add(ringR(HZ*(1-f),1.04*coneW(f), g===4.6?0xffb340:0x8fa0d0, g===4.6?.5:(g?.22:.5))); });
+    for(let a=0;a<12;a++){ const t=a/12*Math.PI*2, L=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(t)*1.04*W0,Math.sin(t)*1.04*W0,HZ),new THREE.Vector3(Math.cos(t)*1.04,Math.sin(t)*1.04,0)]),new THREE.LineBasicMaterial({color:0x8fa0d0,transparent:true,opacity:.07})); L.userData.only3d=true; three.frame.add(L); }
+    const glow=new THREE.Mesh(new THREE.CircleGeometry(1.04,96),new THREE.MeshBasicMaterial({color:0x2a3a78,transparent:true,opacity:.18,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending})); glow.userData.only3d=true; three.frame.add(glow);
+    if(st.nodist){ const sky=ringR(HZ+0.14,1.04,0x8fa0d0,.25); three.frame.add(sky); }
+    const fl=ringR(0,1.04,0x8fa0d0,.0); fl.userData.only3d=false; three.frame.add(ring(0,0x8fa0d0,.0));
+  } else {
+  three.frame.add(ring(0,0x8fa0d0,.35));
+  three.frame.add(ring(HZ,0x8fa0d0,.12));
+  for(let a=0;a<4;a++){ const t=a*Math.PI/2+Math.PI/4; three.frame.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(t)*1.04,Math.sin(t)*1.04,0),new THREE.Vector3(Math.cos(t)*1.04,Math.sin(t)*1.04,HZ)]),new THREE.LineBasicMaterial({color:0x8fa0d0,transparent:true,opacity:.12}))); }
+  }
+  const grid=new THREE.Group(); for(let v=-1;v<=1;v++){ grid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(v*0.878,-1,0),new THREE.Vector3(v*0.878,1,0)]),new THREE.LineBasicMaterial({color:0x8fa0d0,transparent:true,opacity:.08}))); grid.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1,v*0.878,0),new THREE.Vector3(1,v*0.878,0)]),new THREE.LineBasicMaterial({color:0x8fa0d0,transparent:true,opacity:.08}))); } three.frame.add(grid);
+  if(st.z==='dw'){ const z=200/DWMAX*HZ; const disc=new THREE.Mesh(new THREE.CircleGeometry(1.04,96),new THREE.MeshBasicMaterial({color:0xffb340,transparent:true,opacity:.06,side:THREE.DoubleSide,depthWrite:false})); disc.position.z=z; disc.userData.only3d=true; three.frame.add(disc); const rz=ring(z,0xffb340,.55); rz.userData.only3d=true; three.frame.add(rz); }
+  const f=M.fields[st.field];
+  document.getElementById('fname').textContent=f.name;
+  document.getElementById('fsub').textContent=`${FIELDNAME[f.name]} · RA ${f.ra.toFixed(1)}°, Dec ${f.dec>0?'+':''}${f.dec.toFixed(1)}° · about 2° across`;
+  refresh();
+}
+
+function vis(i){ const v=vis0(i); if(v[0]>0 && st.view==='3d' && st.z==='dist' && hasD(i)){ const f=fOf(i); return [v[0]*(1-0.3*f), v[1]*(1-0.25*f)]; } return v; }
+function vis0(i){
+  if(P.td[i]>st.T) return [0,0];
+  const lab=labOf(P.fk[i])||'unknown', old=lab==='sn'&&P.dw[i]>=200;
+  if(lab==='unknown' && !st.unk) return [0,0];
+  if(st.view==='3d' && st.z==='dist' && !hasD(i)) { if(!st.nodist) return [0,0]; return [.12,2]; }
+  if(st.mode==='old') return old? [1,8] : [.05,2.2];
+  if(st.mode!=='all' && st.mode!==lab) return [.05,2.2];
+  if(lab==='unknown') return [.22,2.2];
+  if(st.mode==='all' && lab==='sn') return [.5,3.6];
+  return [1,5.4];
+}
+function refresh(){
+  if(!three||!three.points) return;
+  const g=three.points.geometry, a=g.attributes.alpha.array, s=g.attributes.size.array, cnt={sn:0,agn:0,variable:0,moving:0,unknown:0};
+  let wd=0, tot=0; three.idx.forEach((i,k)=>{ const [al,sz]=vis(i); a[k]=al; s[k]=sz; if(P.td[i]<=st.T){ cnt[labOf(P.fk[i])||'unknown']++; tot++; if(hasD(i)) wd++; } });
+  document.getElementById('nodistn').textContent=`(${fmt(tot-wd)})`;
+  g.attributes.alpha.needsUpdate=true; g.attributes.size.needsUpdate=true;
+  document.getElementById('legend').innerHTML=['sn','agn','variable','moving','unknown'].map(k=>`<div class="lg"><i style="background:${HEX[k]};box-shadow:0 0 8px ${HEX[k]}"></i><span>${LABNAME[k]}</span><b>${fmt(cnt[k])}</b></div>`).join('')+`<div class="lgnote">${pct(wd/Math.max(tot,1))} have a host-galaxy distance (hosts matched on 16 Nov)</div>`
+    +(st.color==='z'?`<div class="zramp"><i style="background:linear-gradient(90deg,${ZRAMP.map(([z,c])=>`rgb(${c.join(',')}) ${z/1.6*100}%`).join(',')})"></i><span><b>z 0</b><b>0.5</b><b>1</b><b>1.6+</b></span></div>`:'');
+}
+function axisLabels(){
+  const host=document.getElementById('axis'); if(st.view!=='3d'){ host.innerHTML=''; return; }
+  const c=cam(), w=three.cv.clientWidth, h=three.cv.clientHeight, v=new THREE.Vector3();
+  const ticks = st.z==='dist' ? EPOCHS.map(([g,txt])=>[HZ*(1-g/GLYMAX), txt, g===4.6, 1.04*coneW(g/GLYMAX)+0.08]) : st.z==='dw' ? [0,100,200,300,400].map(d=>[d/DWMAX*HZ, d+' d', d===200]) : [0,.25,.5,.75,1].map(t=>[t*HZ, monTxt(M.tmin+t*(M.tmax-M.tmin)), false]);
+  const t=-three.az-Math.PI/2+0.35;   // keep the scale on the side facing the viewer
+  host.innerHTML=ticks.map(([z,txt,hot,rad])=>{ rad=rad??1.1; v.set(Math.cos(t)*rad,Math.sin(t)*rad,z).project(c); return `<span class="${hot?'hot':''}" style="left:${(v.x+1)/2*w}px;top:${(1-v.y)/2*h}px">${txt}</span>`; }).join('');
+}
+function loop(){
+  requestAnimationFrame(loop);
+  if(!three||document.getElementById('far').hidden) return;
+  three.mat.uniforms.reveal.value=Math.min(1, three.mat.uniforms.reveal.value>=1?1:(performance.now()-three.t0)/2600);
+  if(st.view==='3d'){ if(spin) three.az+=0.0016; const d=three.dist, tz=HZ*0.5; three.persp.position.set(d*Math.sin(three.tilt)*Math.cos(three.az), d*Math.sin(three.tilt)*Math.sin(three.az), tz+d*Math.cos(three.tilt)); three.persp.lookAt(0,0,tz); three.frame.visible=true; }
+  three.frame.children.forEach(o=>{ if(o.userData.only3d) o.visible=st.view==='3d'; }); three.r.render(three.scene,cam()); axisLabels();
+}
+
+/* hover and pin */
+const ftip=document.getElementById('ftip'); let hoverQ=null;
+function pick(e){
+  const rect=three.cv.getBoundingClientRect(), mx=e.clientX-rect.left, my=e.clientY-rect.top, w=rect.width, h=rect.height, c=cam(), v=new THREE.Vector3(), a=three.points.geometry.attributes.alpha.array;
+  let best=null, bd=100;
+  for(let k=0;k<three.idx.length;k++){ if(a[k]<.2) continue; v.set(three.pos[k*3],three.pos[k*3+1],three.pos[k*3+2]).project(c); const x=(v.x+1)/2*w, y=(1-v.y)/2*h, d=(x-mx)**2+(y-my)**2; if(d<bd){ bd=d; best=k; } }
+  return best;
+}
+function hover(e){ if(pinnedK!==null||!three.points) return; if(hoverQ) return; hoverQ=requestAnimationFrame(()=>{ hoverQ=null; const k=pick(e); if(k===null) hideTip(); else showTip(k,e); }); }
+function clickPick(e){ if(!three.points) return; const k=pick(e); if(k===null||k===pinnedK){ pinnedK=null; hideTip(); return; } pinnedK=k; showTip(k,e); spin=false; }
+function hostTxt(i){
+  if(P.hk[i]===1) return 'on a point source';
+  if(!hasD(i)) return 'none found';
+  const g=gly(P.z[i]), spec=P.hk[i]===3;
+  return `~${g.toFixed(1)} bn ly <span class="zs">z ${P.z[i].toFixed(2)}${spec?' spec':' ('+P.zlo[i].toFixed(2)+'–'+P.zhi[i].toFixed(2)+')'}</span>`;
+}
+function hideTip(){ ftip.hidden=true; ftip.classList.remove('pinned'); if(three&&three.sel){ three.sel.visible=three.path.visible=false; } }
+function showTip(k,e){
+  const i=three.idx[k], fk=labOf(P.fk[i]), al=labOf(P.al[i]), both=fk&&al&&fk!=='unknown'&&al!=='unknown', old=fk==='sn'&&P.dw[i]>=200;
+  const id=P.id[i];
+  const sw=l=>`<i class="lab" style="--c:${HEX[l||'unknown']}"></i>`;
+  ftip.innerHTML=`<h4>${M.fields[st.field].name}${old?'<span class="pill late">SN 200 d+</span>': both? (fk===al?'<span class="pill up">Agree</span>':'<span class="pill late">Disagree</span>'):''}</h4>
+   <dl><dt>Object</dt><dd>${id}</dd><dt>First seen</dt><dd>${dayTxt(P.td[i])}</dd><dt>Watched</dt><dd>${P.dw[i]} d</dd><dt>Detections</dt><dd>${P.nobs[i]}</dd>
+   <dt>Fink</dt><dd>${sw(fk)}${fk?LABNAME[fk]:'n/a'}${fk&&fk!=='unknown'?' '+Math.round(P.sc[i]/2.55)+'%':''}</dd>
+   <dt>ALeRCE</dt><dd>${al?sw(al)+LABNAME[al]:'n/a'}</dd>
+   <dt>Host</dt><dd>${hostTxt(i)}</dd></dl>`;
+  ftip.hidden=false; ftip.classList.toggle('pinned',pinnedK!==null);
+  const px=three.pos[k*3], py=three.pos[k*3+1], pz=three.pos[k*3+2];
+  three.sel.geometry.attributes.position.array.set([px,py,pz]); three.sel.geometry.attributes.position.needsUpdate=true; three.sel.visible=true;
+  if(st.view==='3d' && st.z==='dist' && hasD(i)){ three.path.geometry.attributes.position.array.set([px,py,pz,0,0,HZ]); three.path.geometry.attributes.position.needsUpdate=true; three.path.computeLineDistances(); three.path.visible=true; } else three.path.visible=false;
+  const wrap=document.getElementById('scene').getBoundingClientRect(), tw=ftip.offsetWidth, th=ftip.offsetHeight;
+  let x=e.clientX-wrap.left+16, y=e.clientY-wrap.top-th/2; if(x+tw>wrap.width-8) x=e.clientX-wrap.left-tw-16;
+  ftip.style.left=Math.max(8,x)+'px'; ftip.style.top=Math.max(8,Math.min(y,wrap.height-th-8))+'px';
+}
+
+
+/* live data/points.json (columnar) + data/hosts.json -> the arrays the scene reads */
+function fromPoints(p,hosts){
+  const n=p.id.length, MJD0=60827, map=p.labels.map(l=>Math.max(0,LAB.indexOf(l))), NONE=15;
+  const o={n, id:p.id, td:new Uint16Array(n), f:new Uint8Array(n), dx:new Float32Array(n), dy:new Float32Array(n), dw:new Uint16Array(n), nobs:new Uint16Array(n), fk:new Uint8Array(n), al:new Uint8Array(n), sc:new Uint8Array(n), hk:new Uint8Array(n), z:new Float32Array(n), zlo:new Float32Array(n), zhi:new Float32Array(n)};
+  const H=new Map(); hosts.id.forEach((id,k)=>H.set(id,k));
+  let tmin=1e9, tmax=-1e9, old=0; const pair={}, age={};
+  for(let i=0;i<n;i++){
+    const td=Math.max(0,Math.round(p.first[i]-MJD0)); o.td[i]=td; if(td<tmin) tmin=td; if(td>tmax) tmax=td;
+    o.f[i]=p.field[i]; o.dx[i]=p.dx[i]*RS; o.dy[i]=p.dy[i]*RS; o.dw[i]=p.days[i]; o.nobs[i]=p.n[i];
+    o.fk[i]=p.fink[i]==null?NONE:map[p.fink[i]]; o.al[i]=p.alerce[i]==null?NONE:map[p.alerce[i]]; o.sc[i]=Math.round((p.score[i]||0)*255);
+    const k=H.get(p.id[i]); if(k!==undefined){ o.hk[i]=hosts.hk[k]; o.z[i]=hosts.z[k]/1000; o.zlo[i]=hosts.zlo[k]/1000; o.zhi[i]=hosts.zhi[k]/1000; }
+    const fk=p.fink[i]==null?'none':LAB[o.fk[i]], al=p.alerce[i]==null?null:LAB[o.al[i]];
+    if(fk==='sn'&&p.days[i]>=200) old++;
+    if(fk!=='none'&&al){ const key=fk+'|'+al; pair[key]=(pair[key]||0)+1; }
+    let b=0; while(b<8 && p.days[i]>=M.agebins[b+1]) b++; (age[b]=age[b]||{})[fk]=(age[b][fk]||0)+1;
+  }
+  Object.assign(M,{tmin,tmax,count:n,old_sn:old,date:p.date,age,pair:Object.entries(pair).map(([k,v])=>[...k.split('|'),v])});
+  return o;
+}
+
+function fieldButtons(){
+  const counts=[0,0,0,0]; for(let i=0;i<P.n;i++) counts[P.f[i]]++;
+  const g=document.getElementById('fieldsel');
+  g.innerHTML=M.fields.map((f,i)=>`<button type="button" data-f="${i}" aria-pressed="${i===st.field}">${f.name}<small>${fmt(counts[i])}</small></button>`).join('');
+}
+seg('fieldsel','f',f=>{ st.field=+f; pinnedK=null; hideTip(); buildField(); });
+
+/* label by age: 100% stacked columns */
+function ageChart(){
+  const names=['<1w','1–2w','2–4w','1–2m','2–3m','3–5m','5–7m','7–10m','10m+'], cats=['sn','agn','variable','unknown'];
+  document.getElementById('age-legend').innerHTML=cats.map(c=>`<span><span class="sw" style="background:${HEX[c]}"></span>${LABNAME[c]}</span>`).join('');
+  const W=560,H=260,p=36, s=svgIn(W,H,document.getElementById('rb-age')), bw=(W-p-8)/names.length;
+  for(let v=0;v<=1.0001;v+=.25){ const y=H-p-v*(H-p-10); el('line',{x1:p,x2:W-8,y1:y,y2:y,stroke:css('--grid')},s); el('text',{x:p-6,y:y+4,'text-anchor':'end'},s).textContent=(v*100)+'%'; }
+  names.forEach((nm,b)=>{ const row=M.age[String(b)]||{}, tot=cats.reduce((a,c)=>a+(row[c]||0),0); let acc=0;
+    cats.forEach(c=>{ const v=(row[c]||0)/tot, y0=H-p-acc*(H-p-10), h=v*(H-p-10); acc+=v;
+      el('title',{},el('rect',{x:p+b*bw+3,y:y0-h,width:bw-6,height:Math.max(h,0),fill:HEX[c],'fill-opacity':c==='unknown'?.35:.9},s)).textContent=`${nm}: ${LABNAME[c]} ${pct(v)} of ${fmt(tot)}`; });
+    el('text',{x:p+b*bw+bw/2,y:H-p+16,'text-anchor':'middle'},s).textContent=nm; });
+  el('text',{x:W-8,y:H-4,'text-anchor':'end'},s).textContent='time since first detection';
+}
+/* Fink -> ALeRCE flows */
+function sankey(){
+  const L=['sn','agn','variable','unknown'], Rr=['sn','agn','variable','moving','unknown'];
+  const flows=M.pair.filter(([a,b])=>L.includes(a)&&Rr.includes(b)), tot=flows.reduce((a,f)=>a+f[2],0);
+  const W=560,H=320,pad=8,gap=10,nw=10,lx=118,rx=W-178, s=svgIn(W,H,document.getElementById('rb-sankey'));
+  const scale=(H-2*pad-gap*(Rr.length-1))/tot;
+  const lsum=Object.fromEntries(L.map(k=>[k,flows.filter(f=>f[0]===k).reduce((a,f)=>a+f[2],0)])), rsum=Object.fromEntries(Rr.map(k=>[k,flows.filter(f=>f[1]===k).reduce((a,f)=>a+f[2],0)]));
+  const ly={}, ry={}; let y=pad+(gap*(Rr.length-L.length))/2; L.forEach(k=>{ ly[k]=y; y+=lsum[k]*scale+gap; }); y=pad; Rr.forEach(k=>{ ry[k]=y; y+=rsum[k]*scale+gap; });
+  const lo={...ly}, ro={...ry}, snsn=flows.find(f=>f[0]==='sn'&&f[1]==='sn'), g=el('g',{},s);
+  flows.sort((a,b)=>L.indexOf(a[0])-L.indexOf(b[0])||Rr.indexOf(a[1])-Rr.indexOf(b[1])).forEach(([a,b,v])=>{
+    const h=v*scale, y1=lo[a], y2=ro[b]; lo[a]+=h; ro[b]+=h; const m=(lx+rx)/2, hot=a==='sn'&&b==='sn';
+    el('title',{},el('path',{d:`M${lx},${y1} C${m},${y1} ${m},${y2} ${rx},${y2} L${rx},${y2+h} C${m},${y2+h} ${m},${y1+h} ${lx},${y1+h} Z`,fill:HEX[a],'fill-opacity':hot?.95:a==='unknown'?.18:.42,stroke:hot?css('--ink'):'none'},g)).textContent=`Fink ${LABNAME[a]} → ALeRCE ${LABNAME[b]}: ${fmt(v)}`; });
+  L.forEach(k=>{ el('rect',{x:lx-nw,y:ly[k],width:nw,height:lsum[k]*scale,fill:HEX[k]},s); el('text',{x:lx-nw-6,y:ly[k]+lsum[k]*scale/2+4,'text-anchor':'end'},s).textContent=`${LABNAME[k]} ${fmt(lsum[k])}`; });
+  Rr.forEach(k=>{ el('rect',{x:rx,y:ry[k],width:nw,height:Math.max(rsum[k]*scale,1),fill:HEX[k]},s); const t=el('text',{x:rx+nw+6,y:ry[k]+rsum[k]*scale/2+4},s); t.textContent=`${LABNAME[k]} ${fmt(rsum[k])}`+(k==='sn'&&snsn?` · both ${snsn[2]}`:''); if(k==='sn') t.style.fill=css('--ink'); });
+}
+
+function farCharts(){ ageChart(); sankey(); }
+let farLoaded=false;
+function loadFar(){
+  if(farLoaded){ size(); return; } farLoaded=true;
+  if(typeof THREE==='undefined'){ document.getElementById('scene').insertAdjacentHTML('beforeend','<p class="err">The 3D library did not load.</p>'); return; }
+  initThree(); dims();
+  Promise.all(['data/points.json','data/hosts.json'].map(p=>fetch(p).then(r=>{ if(!r.ok) throw new Error(p+' '+r.status); return r.json(); })))
+    .then(([pts,hosts])=>{ P=fromPoints(pts,hosts); farCounts(); farTime(); fieldButtons(); buildField(); farCharts(); setStamp(); })
+    .catch(err=>{ document.getElementById('scene').insertAdjacentHTML('beforeend',`<p class="err">Could not load the field data (${err.message}).</p>`); });
+}
+
+function drawCharts(){ if(D){ dayBars(); funnel(); } if(P) farCharts(); }
+const stamp=document.getElementById('stamp');
+function setStamp(){ const far=!document.getElementById('far').hidden;
+  stamp.textContent = far ? (M.date? 'Rubin alerts up to '+new Date(M.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : 'Loading the deep fields')
+    : D ? 'Updated '+dm(D.polled_at)+', '+gtLabel(POLL).replace(' GT','')+' Guatemala time' : 'Loading'; }
+function initNear(N){
+  D=N; POLL=new Date(N.polled_at); out=N.outcomes; left=Math.max(1,out.confirmed_neo+out.not_neo+out.lost+out.unresolved);
+  const h=POLL.getUTCHours(); NIGHT0=new Date(Date.UTC(POLL.getUTCFullYear(),POLL.getUTCMonth(),POLL.getUTCDate()+(h<11?0:1)));   // the night in progress, else the coming one
+  objs=N.now.filter(o=>o.ra!=null && o.dec!=null).map(o=>({...o, raDeg:o.ra*15, m:o.h!=null?diam(o.h):null}));
+  counts(); table(); dayBars(); funnel(); renderSky(); setStamp();
+}
+
+const RAW='https://raw.githubusercontent.com/caliperforge/neo-watch/main/';
+Promise.all(['state/latest.json','data/views.json','state/headers.json'].map(p=>fetch(RAW+p,{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error(p+' '+r.status); return r.json(); })))
+  .then(([rows,v,h])=>initNear({
+    polled_at: h['Last-Modified'] ? new Date(h['Last-Modified']).toISOString() : v.polled_at,
+    now: rows.map(r=>({id:r.Temp_Desig, score:r.Score, ra:r['R.A.'], dec:r['Decl.'], v:r.V, h:r.H, nobs:r.NObs, arc:r.Arc, unseen:r.Not_Seen_dys})),
+    days: v.days.slice(-21), since: v.days[0].day, outcomes: v.outcomes.all_time }))
+  .catch(err=>{ stamp.textContent='Asteroid data did not load'; sky.insertAdjacentHTML('beforeend',`<p class="err" style="position:absolute;left:16px;top:12px">Could not load the asteroid data (${err.message}).</p>`); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawCharts);
+new MutationObserver(drawCharts).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+const tabs=document.querySelectorAll('[role=tab]');
+function showTab(id){ tabs.forEach(t=>{const on=t.getAttribute('aria-controls')===id; t.setAttribute('aria-selected',on); document.getElementById(t.getAttribute('aria-controls')).hidden=!on;}); if(id==='near') renderSky(); else loadFar(); setStamp(); }
+tabs.forEach(t=>t.addEventListener('click',()=>{ const id=t.getAttribute('aria-controls'); showTab(id); history.replaceState(null,'','#'+id); }));
+if(location.hash==='#far') showTab('far');
+</script>
+
+</body></html>
