@@ -1,0 +1,135 @@
+import argparse
+import gzip
+import json
+import math
+from collections.abc import Callable
+from pathlib import Path
+from urllib.request import urlretrieve
+
+import astropy.units as u
+import numpy as np
+from astropy.coordinates import SkyCoord
+from astropy.table import Table, hstack, vstack
+
+from alert_monitor import ingest
+
+OBJECTS = Path("data/objects")
+POINTS = Path("data/points.json")
+OUT = Path("data/hosts.json")
+SWEEP = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr10/south/sweep/10.1/"
+PZ = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr10/south/sweep/10.1-photo-z/"
+COLUMNS = ["RA", "DEC", "TYPE", "SHAPE_R", "Z_SPEC", "Z_PHOT_MEDIAN", "Z_PHOT_L68", "Z_PHOT_U68"]
+KINDS = {"1": "on a point source", "2": "photometric host", "3": "spectroscopic host"}
+SOURCE = "DESI Legacy Surveys DR10.1 south host match; z values are x1000"
+MATCH = 8.0
+Host = tuple[int, int, int, int]
+
+
+def extent(field: dict, radius: float) -> tuple[float, float]:
+    r = radius + MATCH / 3600
+    return r, r / math.cos(math.radians(abs(field["dec"]) + r))
+
+
+def name(ra: int, dec: int) -> str:
+    return f"{ra % 360:03d}{'m' if dec < 0 else 'p'}{abs(dec):03d}"
+
+
+def boxes(field: dict, radius: float) -> list[str]:
+    r, half = extent(field, radius)
+    ras = range(math.floor((field["ra"] - half) / 10), math.floor((field["ra"] + half) / 10) + 1)
+    decs = range(math.floor((field["dec"] - r) / 5), math.floor((field["dec"] + r) / 5) + 1)
+    return sorted(f"{name(a * 10, d * 5)}-{name(a * 10 + 10, d * 5 + 5)}" for a in ras for d in decs)
+
+
+def fetch(url: str, path: Path) -> Path:
+    if not path.exists():
+        part = path.with_suffix(".part")
+        urlretrieve(url + path.name, part)
+        part.rename(path)
+    return path
+
+
+def catalogue(field: dict, radius: float, cache: Path) -> Table:
+    out = cache / f"{field['ra']}_{field['dec']}.parquet"
+    if out.exists():
+        return Table.read(out, format="parquet")
+    cache.mkdir(parents=True, exist_ok=True)
+    parts = []
+    for box in boxes(field, radius):
+        sweep = Table.read(fetch(SWEEP, cache / f"sweep-{box}.fits"), format="fits", character_as_bytes=False)
+        pz = Table.read(fetch(PZ, cache / f"sweep-{box}-pz.fits"), format="fits", character_as_bytes=False)
+        if any((sweep[k] != pz[k]).any() for k in ("RELEASE", "BRICKID", "OBJID")):
+            raise ValueError(f"sweep-{box}-pz.fits is not row-matched to sweep-{box}.fits")
+        parts.append(hstack([sweep[COLUMNS[:4]], pz[COLUMNS[4:]]]))
+    cat = vstack(parts)
+    r, half = extent(field, radius)
+    dra = (cat["RA"] - field["ra"] + 180) % 360 - 180
+    cat = cat[(cat["TYPE"] != "DUP") & (abs(cat["DEC"] - field["dec"]) <= r) & (abs(dra) <= half)]
+    cat.write(out, format="parquet")
+    return cat
+
+
+def host(row) -> Host | None:
+    if row["TYPE"] == "PSF":
+        return 1, 0, 0, 0
+    if row["Z_SPEC"] > 0:
+        s = round(float(row["Z_SPEC"]) * 1000)
+        return 3, s, s, s
+    if row["Z_PHOT_MEDIAN"] < 0:
+        return None
+    z, lo, hi = (round(float(row[k]) * 1000) for k in COLUMNS[5:])
+    return 2, z, lo, hi
+
+
+def match(coords: SkyCoord, cat: Table) -> list[Host | None]:
+    sources = SkyCoord(ra=cat["RA"], dec=cat["DEC"], unit="deg")
+    obj, src, sep, _ = sources.search_around_sky(coords, MATCH * u.arcsec)
+    arcsec = np.asarray(sep.arcsec)
+    kind = np.asarray(cat["TYPE"])[src]
+    limit = np.where(kind == "PSF", 1.0, np.clip(3 * np.asarray(cat["SHAPE_R"])[src], 1, MATCH))
+    near = (kind != "DUP") & (arcsec <= limit)
+    nearest: dict[int, int] = {}
+    for i in np.argsort(arcsec[near], kind="stable"):
+        nearest.setdefault(int(obj[near][i]), int(src[near][i]))
+    return [host(cat[nearest[i]]) if i in nearest else None for i in range(len(coords))]
+
+
+def update(
+    hosts: dict,
+    ids: list[str],
+    fields: list[int],
+    positions: dict[str, tuple[float, float]],
+    load: Callable[[int], Table],
+) -> dict:
+    out = {"source": SOURCE, "kinds": KINDS} | {k: list(hosts[k]) for k in ("id", "hk", "z", "zlo", "zhi")}
+    held = set(hosts["id"])
+    todo: dict[int, list[str]] = {}
+    for i, f in zip(ids, fields):
+        if i not in held:
+            held.add(i)
+            todo.setdefault(f, []).append(i)
+    for f, new in todo.items():
+        coords = SkyCoord(ra=[positions[i][0] for i in new], dec=[positions[i][1] for i in new], unit="deg")
+        for i, m in zip(new, match(coords, load(f))):
+            if m:
+                out["id"].append(i)
+                for k, v in zip(("hk", "z", "zlo", "zhi"), m):
+                    out[k].append(v)
+    return out
+
+
+def write(hosts: dict, out: Path = OUT) -> None:
+    out.write_text(json.dumps(hosts, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fields-cache", type=Path, required=True)
+    cache = parser.parse_args().fields_cache
+    config = ingest.load_config()
+    points = json.loads(POINTS.read_text())
+    day = gzip.decompress((OBJECTS / f"{points['date']}.jsonl.gz").read_bytes()).decode()
+    positions = {r["id"]: (r["ra"], r["dec"]) for r in map(json.loads, day.splitlines())}
+    radius = config["radius"] / 3600
+    hosts = json.loads(OUT.read_text())
+    write(update(hosts, points["id"], points["field"], positions, lambda f: catalogue(config["fields"][f], radius, cache)))

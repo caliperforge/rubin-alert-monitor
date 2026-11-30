@@ -103,4 +103,5 @@ After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids
 - `uv run python -m alert_monitor.ingest_all --backfill` does the same, filling each recorded ALeRCE gap and fetching each other whole ALeRCE cone without the page cap.
 - `uv run python -m alert_monitor.checks.labels` runs the label checks on today's snapshot.
 - `uv run python -m alert_monitor.points` writes `data/points.json` from the newest objects day.
+- `uv run python -m alert_monitor.hosts --fields-cache ~/cf_work/rubin-hosts` adds host-galaxy redshifts for ids missing from `data/hosts.json`.
 - `gh workflow run daily.yml`, or **Run workflow** on the Actions tab, runs the daily job by hand.
