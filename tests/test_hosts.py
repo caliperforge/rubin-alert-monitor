@@ -53,13 +53,14 @@ def test_held_id_kept_and_its_field_not_loaded():
 
 
 def test_box_names():
+    # DR10 sweep files are 5 x 5 degree boxes, as listed on the NERSC portal (e.g. sweep-000m005-005p000.fits).
     assert hosts.boxes({"ra": 150.66, "dec": 0.85}, 1.0) == [
-        "140m005-150p000",
-        "140p000-150p005",
-        "150m005-160p000",
-        "150p000-160p005",
+        "145m005-150p000",
+        "145p000-150p005",
+        "150m005-155p000",
+        "150p000-155p005",
     ]
-    assert hosts.boxes({"ra": 9.45, "dec": -44.0}, 0.5) == ["000m045-010m040", "010m045-020m040"]
+    assert hosts.boxes({"ra": 9.45, "dec": -44.0}, 0.5) == ["005m045-010m040", "010m045-015m040"]
 
 
 def test_output_in_page_shape(tmp_path):

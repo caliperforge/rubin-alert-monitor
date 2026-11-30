@@ -36,9 +36,10 @@ def name(ra: int, dec: int) -> str:
 
 def boxes(field: dict, radius: float) -> list[str]:
     r, half = extent(field, radius)
-    ras = range(math.floor((field["ra"] - half) / 10), math.floor((field["ra"] + half) / 10) + 1)
+    # DR10 sweeps are 5 x 5 degree boxes: sweep-000m005-005p000.fits
+    ras = range(math.floor((field["ra"] - half) / 5), math.floor((field["ra"] + half) / 5) + 1)
     decs = range(math.floor((field["dec"] - r) / 5), math.floor((field["dec"] + r) / 5) + 1)
-    return sorted(f"{name(a * 10, d * 5)}-{name(a * 10 + 10, d * 5 + 5)}" for a in ras for d in decs)
+    return sorted(f"{name(a * 5, d * 5)}-{name(a * 5 + 5, d * 5 + 5)}" for a in ras for d in decs)
 
 
 def fetch(url: str, path: Path) -> Path:
