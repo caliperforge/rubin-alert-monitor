@@ -22,16 +22,23 @@ def test_checkout_fetches_submodules():
     assert STEPS["actions/checkout"]["with"] == {"submodules": True}
 
 
-def test_assemble_copies_the_web_page_and_only_the_page_data(tmp_path):
-    for path in ["web/index.html", "site/index.html", "site/app.js", "data/views.json", "data/points.json",
-                 "data/hosts.json", "data/objects/x.jsonl.gz"]:
-        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / path).write_text(path)
+def test_assemble_copies_the_web_page_and_packs_the_far_data(tmp_path):
+    import json, shutil
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web/index.html").write_text("web/index.html")
+    (tmp_path / "web/og.png").write_bytes(b"png")
+    shutil.copy(ROOT / "web/far.py", tmp_path / "web/far.py")
+    (tmp_path / "alert_monitor").mkdir()
+    shutil.copy(ROOT / "alert_monitor/fields.json", tmp_path / "alert_monitor/fields.json")
+    (tmp_path / "data/objects").mkdir(parents=True)
+    (tmp_path / "data/points.json").write_text(json.dumps({"date": "2026-11-28", "labels": ["agn", "moving", "sn", "unknown", "variable"],
+        "field": [0], "dx": [0.1], "dy": [-0.2], "first": [61000.5], "days": [12], "n": [3], "fink": [2], "alerce": [None],
+        "score": [0.5], "id": ["313875415113400364"]}))
     subprocess.run(["bash", "-ec", STEPS["assemble"]["run"]], cwd=tmp_path, check=True)
     site = tmp_path / "_site"
     assert {str(p.relative_to(site)) for p in site.rglob("*") if p.is_file()} == {
-        "index.html", "data/views.json", "data/points.json", "data/hosts.json"}
-    assert (site / "index.html").read_text() == "web/index.html"
+        "index.html", "og.png", "data/far.json", "data/far.bin.gz"}
+    assert json.loads((site / "data/far.json").read_text())["count"] == 1
 
 
 def test_uploads_site_and_deploys_to_pages():

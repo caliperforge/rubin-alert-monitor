@@ -31,7 +31,8 @@ jobs:
         run: |
           mkdir -p _site/data
           cp -r web/. _site/
-          cp data/views.json data/points.json data/hosts.json _site/data/
+          rm _site/far.py
+          python3 web/far.py _site/data
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

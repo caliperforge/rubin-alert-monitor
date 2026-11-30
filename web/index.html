@@ -2,6 +2,13 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Near and Far: the sky tonight</title>
+<meta property="og:title" content="Near and Far: the sky tonight">
+<meta property="og:description" content="Unconfirmed near-Earth asteroids that could be lost tonight, and what Rubin Observatory's deep fields are catching, from live data.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://caliperforge.github.io/rubin-alert-monitor/">
+<meta property="og:image" content="https://caliperforge.github.io/rubin-alert-monitor/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Unconfirmed near-Earth asteroids tonight, and the Rubin Observatory deep fields, from CaliperForge's live monitors.">
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -157,6 +164,24 @@ footer{padding-block:0 40px;font-size:12px;color:var(--muted)}
 footer p{margin:0 0 6px;max-width:80ch}
 footer a{color:inherit}
 @media (prefers-reduced-motion:reduce){.dot .core{transition:none}}
+.site{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:12px;color:var(--night-muted)}
+.site input{width:7.5ch;font:inherit;font-family:var(--mono);background:transparent;color:var(--night-ink);border:1px solid rgba(160,175,215,.3);border-radius:6px;padding:4px 6px}
+.site button,.tbar button{font:inherit;font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid rgba(160,175,215,.35);background:transparent;color:var(--night-ink);cursor:pointer}
+.tbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:13px;color:var(--muted)}
+.tbar select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.tbar button{color:var(--ink);border-color:var(--line)}
+td a,.mlinks a{color:var(--far)}
+td.dim{color:var(--muted)}
+.tip .links{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}
+.tip .hintline{font-size:11px;color:var(--night-muted)}
+.about{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.about section{display:grid;gap:6px;align-content:start}
+.about h3{font-size:13px}
+.about p,.about li{margin:0;font-size:13px;color:var(--muted);max-width:70ch}
+.about ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.about a{color:inherit}
+.warnbox{border-left:3px solid var(--warn);padding-left:10px}
+.zgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
 </style>
 </head><body>
 <div class="gut"><div class="inner topbar">
@@ -180,10 +205,15 @@ footer a{color:inherit}
       <div class="tip" id="tip" hidden></div>
     </div>
     <div class="controls">
-      <label class="slider" for="hour">Sky from Guatemala at
+      <label class="slider" for="hour">Sky from <span id="siteName">Guatemala City</span> at
         <input type="range" id="hour" min="0" max="11" step="0.25" value="3">
         <output id="hourOut"></output>
       </label>
+      <div class="site" role="group" aria-label="Your location">Your location
+        <label>lat <input id="lat" inputmode="decimal" value="14.63" aria-label="Latitude, degrees north"></label>
+        <label>lon <input id="lon" inputmode="decimal" value="-90.51" aria-label="Longitude, degrees east"></label>
+        <button type="button" id="geo">Use my location</button>
+      </div>
       <div class="key"><span><i class="k-dot"></i>Size · glow = brightness</span><span><i class="k-ring"></i>Unseen 1 d+</span><span><i class="k-ecl"></i>Ecliptic</span><span><i class="k-mw"></i>Milky Way</span></div>
     </div>
   </div></section>
@@ -201,8 +231,14 @@ footer a{color:inherit}
       </div>
     </div>
     <div class="panel">
-      <h3>List</h3>
+      <h3>Tonight from your location</h3>
+      <div class="tbar">
+        <label>Faintest you can reach <select id="vlim"><option value="18">V 18</option><option value="19">V 19</option><option value="20" selected>V 20</option><option value="21">V 21</option><option value="22">V 22</option><option value="99">Any</option></select></label>
+        <label><input type="checkbox" id="onlyobs" checked> Only objects I can observe tonight</label>
+        <span id="obsnote"></span>
+      </div>
       <div class="scroll"><table id="nw-table"></table></div>
+      <p class="lgnote" style="color:var(--muted);font-size:12px;margin:0">Observable: at least 20° up while the Sun is more than 12° below the horizon, tonight, from the location above. Positions are the confirmation page's current ones; these objects move, so get pointing from the MPC ephemeris (the link under each designation).</p>
     </div>
   </div></main>
 </div>
@@ -277,20 +313,51 @@ footer a{color:inherit}
         <div id="rb-sankey"></div>
       </div>
     </div>
+    <div class="panel plain">
+      <h3>Host-galaxy redshift by Fink label</h3>
+      <p id="z-note" style="margin:0;font-size:12px;color:var(--muted)"></p>
+      <div class="zgrid" id="rb-z"></div>
+    </div>
   </div></main>
 </div>
 
-<footer class="gut"><div class="inner">
-  <p>Near: the Minor Planet Center's NEO Confirmation Page, which we check every 15 minutes; this page shows the check stamped at the top. Sizes are estimated from brightness. Far: Rubin Observatory alerts through the Fink and ALeRCE brokers; labels are the brokers' automatic guesses, and distances are estimates from the likeliest host galaxy in the DESI Legacy Surveys. None of it is hand-checked.</p>
-  <p>Built by CaliperForge · <a href="https://github.com/caliperforge/neo-watch">neo-watch</a> · <a href="https://github.com/caliperforge/rubin-alert-monitor">rubin-alert-monitor</a></p>
+<footer class="gut"><div class="inner about">
+  <section>
+    <h3>How the asteroid tab is made</h3>
+    <p>Every 15 minutes we read the Minor Planet Center's <a href="https://www.minorplanetcenter.net/iau/NEO/toconfirm_tabular.html">NEO Confirmation Page</a> and keep each object's history. An object counts as lost when it leaves the page without being confirmed, rejected or linked to a known body. Sizes come from the absolute magnitude H with an assumed albedo of 0.14, so they are rough (factor of about two). The NEO score is the MPC's own.</p>
+  </section>
+  <section>
+    <h3>How the deep-field tab is made</h3>
+    <p>Every object that Rubin Observatory alerted on in four deep-drilling fields, read daily from the <a href="https://fink-broker.org/">Fink</a> and <a href="https://alerce.science/">ALeRCE</a> brokers. Labels are each broker's automatic classification, not confirmed types. Distances come from the likeliest host galaxy in DESI Legacy Surveys DR10 (south): nearest extended source within 1″ or 3 half-light radii (8″ at most), spectroscopic redshift when there is one, otherwise the DR10.1 photometric redshift with its 68% range, converted with flat ΛCDM (H₀ 70, Ωm 0.3). A point source within 1″ is shown as "on a point source", with no distance.</p>
+  </section>
+  <section class="warnbox">
+    <h3>Known issues</h3>
+    <ul id="caveats">
+      <li>Many objects that Fink labels supernova sit on a point source, which a supernova should not: <span id="cv-point">loading</span>. They are probably variable stars or AGN; treat the supernova label with care in those fields.</li>
+      <li>The host rule has not yet been checked against the galaxies with a known spectroscopic redshift.</li>
+      <li>The asteroid sky map places each object at its last reported position; it moves during the night.</li>
+    </ul>
+  </section>
+  <section>
+    <h3>Data</h3>
+    <ul>
+      <li>Asteroids: <a href="https://github.com/caliperforge/neo-watch/blob/main/state/latest.json">latest confirmation-page read</a> (every 15 min), <a href="https://github.com/caliperforge/neo-watch/tree/main/history">event history</a>, <a href="https://github.com/caliperforge/neo-watch/blob/main/data/outcomes.jsonl">outcomes</a>.</li>
+      <li>Deep fields: <a href="https://github.com/caliperforge/rubin-alert-monitor/tree/main/data/objects">daily object files</a> (one JSON line per object, with both brokers' labels), <a href="https://github.com/caliperforge/rubin-alert-monitor/blob/main/data/hosts.json">host matches</a>, <span id="far-date">snapshot date loading</span>.</li>
+      <li>Code: <a href="https://github.com/caliperforge/neo-watch">neo-watch</a> and <a href="https://github.com/caliperforge/rubin-alert-monitor">rubin-alert-monitor</a>.</li>
+    </ul>
+  </section>
+  <section>
+    <h3>Who made this</h3>
+    <p>Built by <a href="https://github.com/caliperforge">CaliperForge</a>, a one-person company in Guatemala that builds with AI agents. Nothing here is hand-checked by an astronomer yet. Corrections and suggestions are very welcome: <a href="mailto:michael@caliperforge.com?subject=Near%20and%20Far">michael@caliperforge.com</a>.</p>
+  </section>
 </div></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 let D = null;
 let POLL = null;
-const LAT = 14.63, LON = -90.51;            // Guatemala City
-let NIGHT0 = null;                          // 18:00 Guatemala time of the night shown
+let LAT = 14.63, LON = -90.51;              // observer: Guatemala City until the visitor sets theirs
+let NIGHT0 = null;                          // 18:00 local mean solar time at the observer, the night shown
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const fmt = n => n.toLocaleString('en-US');
 const pct = x => (x*100).toFixed(1)+'%';
@@ -325,7 +392,20 @@ const sky=document.getElementById('sky'), cv=document.getElementById('skycanvas'
 const hour=document.getElementById('hour'), hourOut=document.getElementById('hourOut');
 let pinned=null, current=null;
 const atTime=()=>new Date(NIGHT0.getTime()+hour.value*3600000);
-function gtLabel(d){ const g=new Date(d.getTime()-6*3600000); return String(g.getUTCHours()).padStart(2,'0')+':'+String(g.getUTCMinutes()).padStart(2,'0')+' GT'; }
+function gtLabel(d){ return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})+' your time'; }
+function sunEq(date){ const n=date.getTime()/86400000+2440587.5-2451545, L=(280.46+0.9856474*n)%360, g=(357.528+0.9856003*n)*R;
+  const lam=(L+1.915*Math.sin(g)+0.02*Math.sin(2*g))*R, e=23.439*R; return [((Math.atan2(Math.cos(e)*Math.sin(lam),Math.cos(lam))/R)+360)%360, Math.asin(Math.sin(e)*Math.sin(lam))/R]; }
+const dark = d => { const [ra,dec]=sunEq(d); return alt(ra,dec,lst(d)) < -12; };
+function setNight(ref){ let t=Date.UTC(ref.getUTCFullYear(),ref.getUTCMonth(),ref.getUTCDate())+(18-LON/15)*3600000;
+  while(t+12*3600000<ref.getTime()) t+=86400000; while(t-12*3600000>ref.getTime()) t-=86400000; NIGHT0=new Date(t); }
+function observability(o){ let up=0, best=-90, bestT=null; for(let h=0;h<=13;h+=0.25){ const d=new Date(NIGHT0.getTime()+h*3600000), a=alt(o.raDeg,o.dec,lst(d));
+    if(a>best){ best=a; bestT=d; } if(a>=20 && dark(d)) up+=0.25; } return {up, best, bestT}; }
+const mpc = id => `https://cgi.minorplanetcenter.net/cgi-bin/showobsorbs.cgi?Obj=${encodeURIComponent(id)}`;
+function siteFrom(lat,lon,name){ if(!(Math.abs(lat)<=90 && Math.abs(lon)<=180)) return; LAT=lat; LON=lon;
+  document.getElementById('lat').value=lat.toFixed(2); document.getElementById('lon').value=lon.toFixed(2);
+  document.getElementById('siteName').textContent=name||`${lat.toFixed(1)}°, ${lon.toFixed(1)}°`;
+  try{ localStorage.setItem('nf-site',JSON.stringify({lat,lon,name})); }catch(e){}
+  if(D){ setNight(POLL); table(); renderSky(); } }
 
 function paintSky(){
   const W=Math.round(sky.clientWidth), H=Math.round(sky.clientHeight), dpr=Math.min(2,window.devicePixelRatio||1); if(!W||!H) return;
@@ -394,7 +474,7 @@ function show(o,x,y){
       <dt>Position</dt><dd>${o.ra.toFixed(2)}h ${o.dec>0?'+':''}${o.dec.toFixed(1)}°</dd>
     </dl>
     <div class="bar" title="NEO score"><i style="width:${o.score}%"></i></div>
-    ${pinned?'<a href="https://www.minorplanetcenter.net/iau/NEO/toconfirm_tabular.html" target="_blank" rel="noopener">Open the MPC confirmation page</a>':''}`;
+    ${pinned?`<div class="links"><a href="${mpc(o.id)}&obs=y" target="_blank" rel="noopener">MPC observations</a><a href="${mpc(o.id)}&orb=y" target="_blank" rel="noopener">Orbits and ephemerides</a></div>`:'<div class="hintline">Click to pin, for MPC links</div>'}`;
   tip.hidden=false;
   const W=sky.clientWidth, H=sky.clientHeight, tw=tip.offsetWidth, th=tip.offsetHeight;
   tip.style.left=Math.min(Math.max(8,x+16+tw>W? x-tw-16 : x+16),W-tw-8)+'px';
@@ -438,16 +518,24 @@ function funnel(){
     el('text',{x:lab+w+8,y:y+21},s).textContent=`${v} · ${pct(v/left)}`; });
 }
 function table(){
-  const rows=[...objs].sort((a,b)=>b.unseen-a.unseen);
-  const t=document.getElementById('nw-table');
-  t.innerHTML='<thead><tr><th>Object</th><th>Last seen</th><th>Size</th><th>V</th><th>Score</th><th>Obs</th></tr></thead><tbody>'+
-    rows.map(o=>`<tr data-id="${o.id}"><td class="id">${o.id}</td><td class="${o.unseen>1?'late':''}">${o.unseen<1?Math.round(o.unseen*24)+' h':o.unseen.toFixed(1)+' d'}</td><td>${o.m?'~'+sizeTxt(o.m):''}</td><td>${o.v}</td><td>${o.score}</td><td>${o.nobs}</td></tr>`).join('')+'</tbody>';
+  const vlim=+document.getElementById('vlim').value, only=document.getElementById('onlyobs').checked;
+  const all=objs.map(o=>({o, ...observability(o)})), ok=all.filter(r=>r.o.v<=vlim && (!only || r.up>0));
+  ok.sort((a,b)=>(b.up>0)-(a.up>0) || b.o.unseen-a.o.unseen);
+  document.getElementById('obsnote').textContent=`${ok.length} of ${objs.length} shown`;
+  const t=document.getElementById('nw-table'), hh=h=>h.toFixed(2).replace(/\.?0+$/,'')+' h';
+  t.innerHTML='<thead><tr><th>Object</th><th>Not seen for</th><th>V</th><th>Size</th><th>NEO score</th><th>Up tonight</th><th>Highest</th><th>Best time</th><th>Position</th></tr></thead><tbody>'+
+    ok.map(({o,up,best,bestT})=>`<tr data-id="${o.id}"><td class="id">${o.id}<div class="mlinks" style="font-size:11px"><a href="${mpc(o.id)}&obs=y" target="_blank" rel="noopener">obs</a> · <a href="${mpc(o.id)}&orb=y" target="_blank" rel="noopener">orbits</a></div></td><td class="${o.unseen>1?'late':''}">${o.unseen<1?Math.round(o.unseen*24)+' h':o.unseen.toFixed(1)+' d'}</td><td>${o.v}</td><td>${o.m?'~'+sizeTxt(o.m):''}</td><td>${o.score}</td><td class="${up?'':'dim'}">${up?hh(up):'not tonight'}</td><td>${Math.round(best)}°</td><td>${up?gtLabel(bestT).replace(' your time',''):''}</td><td class="dim">${o.ra.toFixed(2)}h ${o.dec>0?'+':''}${o.dec.toFixed(1)}°</td></tr>`).join('')+'</tbody>';
   t.querySelectorAll('tbody tr').forEach(r=>{
     r.addEventListener('mouseenter',()=>{ const o=objs.find(q=>q.id===r.dataset.id), [x,y]=proj(o.raDeg,o.dec,sky.clientWidth,sky.clientHeight); show(o,x,y); });
     r.addEventListener('mouseleave',()=>{ if(!pinned) hide(); });
-    r.addEventListener('click',()=>{ pinned=r.dataset.id; tip.classList.add('pinned'); sky.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'}); const o=objs.find(q=>q.id===pinned), [x,y]=proj(o.raDeg,o.dec,sky.clientWidth,sky.clientHeight); show(o,x,y); });
+    r.addEventListener('click',e=>{ if(e.target.closest('a')) return; pinned=r.dataset.id; tip.classList.add('pinned'); sky.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'}); const o=objs.find(q=>q.id===pinned), [x,y]=proj(o.raDeg,o.dec,sky.clientWidth,sky.clientHeight); show(o,x,y); });
   });
 }
+document.getElementById('vlim').addEventListener('change',()=>{ if(D) table(); });
+document.getElementById('onlyobs').addEventListener('change',()=>{ if(D) table(); });
+['lat','lon'].forEach(id=>document.getElementById(id).addEventListener('change',()=>siteFrom(parseFloat(document.getElementById('lat').value),parseFloat(document.getElementById('lon').value))));
+document.getElementById('geo').addEventListener('click',()=>{ if(!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p=>siteFrom(p.coords.latitude,p.coords.longitude,'your location'),()=>{}); });
+try{ const v=JSON.parse(localStorage.getItem('nf-site')||'null'); if(v) { LAT=v.lat; LON=v.lon; document.getElementById('lat').value=v.lat.toFixed(2); document.getElementById('lon').value=v.lon.toFixed(2); document.getElementById('siteName').textContent=v.name||`${v.lat.toFixed(1)}°, ${v.lon.toFixed(1)}°`; } }catch(e){}
 
 /* ---------- Rubin: deep fields, flat and 3D ---------- */
 let M = {fields:[{name:'150+01',ra:150.66,dec:0.85},{name:'EDFS',ra:61.96,dec:-48.71},{name:'ELAIS-S1',ra:9.45,dec:-44.0},{name:'ECDFS',ra:53.1,dec:-28.1}], t0:'2025-06-01', tmin:0, tmax:1, count:0, pair:[], agebins:[0,7,15,30,60,100,150,200,300,400], age:{}, old_sn:0, date:null};   // filled from data/points.json
@@ -496,14 +584,21 @@ play.addEventListener('click',()=>{
 });
 
 /* data */
-function parse(buf){
-  const dv=new DataView(buf), n=buf.byteLength/28;
-  const o={n, td:new Uint16Array(n), f:new Uint8Array(n), dx:new Int16Array(n), dy:new Int16Array(n), dw:new Uint16Array(n), nobs:new Uint16Array(n), fk:new Uint8Array(n), al:new Uint8Array(n), sc:new Uint8Array(n), idlo:new Uint32Array(n), idhi:new Uint32Array(n), hk:new Uint8Array(n), z:new Float32Array(n), zlo:new Float32Array(n), zhi:new Float32Array(n)};
-  for(let i=0,p=0;i<n;i++,p+=28){ o.td[i]=dv.getUint16(p,true); o.f[i]=dv.getUint8(p+2); o.dx[i]=dv.getInt16(p+3,true); o.dy[i]=dv.getInt16(p+5,true);
+
+function parse(buf){   // 36-byte records written by web/far.py
+  const dv=new DataView(buf), n=buf.byteLength/36;
+  const o={n, td:new Uint16Array(n), f:new Uint8Array(n), dx:new Int16Array(n), dy:new Int16Array(n), dw:new Uint16Array(n), nobs:new Uint16Array(n), fk:new Uint8Array(n), al:new Uint8Array(n), sc:new Uint8Array(n), idlo:new Uint32Array(n), idhi:new Uint32Array(n), hk:new Uint8Array(n), z:new Float32Array(n), zlo:new Float32Array(n), zhi:new Float32Array(n), ra:new Float32Array(n), dec:new Float32Array(n)};
+  for(let i=0,p=0;i<n;i++,p+=36){ o.td[i]=dv.getUint16(p,true); o.f[i]=dv.getUint8(p+2); o.dx[i]=dv.getInt16(p+3,true); o.dy[i]=dv.getInt16(p+5,true);
     o.dw[i]=dv.getUint16(p+7,true); o.nobs[i]=dv.getUint16(p+9,true); const c=dv.getUint8(p+11); o.fk[i]=c>>4; o.al[i]=c&15; o.sc[i]=dv.getUint8(p+12);
-    o.idlo[i]=dv.getUint32(p+13,true); o.idhi[i]=dv.getUint32(p+17,true); o.hk[i]=dv.getUint8(p+21); o.z[i]=dv.getUint16(p+22,true)/1000; o.zlo[i]=dv.getUint16(p+24,true)/1000; o.zhi[i]=dv.getUint16(p+26,true)/1000; }
+    o.idlo[i]=dv.getUint32(p+13,true); o.idhi[i]=dv.getUint32(p+17,true); o.hk[i]=dv.getUint8(p+21); o.z[i]=dv.getUint16(p+22,true)/1000; o.zlo[i]=dv.getUint16(p+24,true)/1000; o.zhi[i]=dv.getUint16(p+26,true)/1000;
+    o.ra[i]=dv.getFloat32(p+28,true); o.dec[i]=dv.getFloat32(p+32,true); }
   return o;
 }
+const idOf = i => (BigInt(P.idhi[i])<<32n|BigInt(P.idlo[i])).toString();
+const hms = ra => { const h=ra/15, H=Math.floor(h), m=(h-H)*60, Mi=Math.floor(m), S=(m-Mi)*60; return `${String(H).padStart(2,'0')}h${String(Mi).padStart(2,'0')}m${S.toFixed(1).padStart(4,'0')}s`; };
+const dms = d => { const sg=d<0?'−':'+', a=Math.abs(d), D=Math.floor(a), m=(a-D)*60, Mi=Math.floor(m), S=(m-Mi)*60; return `${sg}${String(D).padStart(2,'0')}°${String(Mi).padStart(2,'0')}′${S.toFixed(0).padStart(2,'0')}″`; };
+function tanRaDec(xi,eta,f){ const x=xi*R, y=eta*R, d0=f.dec*R, den=Math.cos(d0)-y*Math.sin(d0);
+  return [((f.ra+Math.atan2(x,den)/R)+360)%360, Math.atan2(Math.sin(d0)+y*Math.cos(d0),Math.hypot(x,den))/R]; }
 
 /* three.js scene */
 const VS=`attribute float size; attribute float alpha; attribute vec3 col; attribute float delay; uniform float dpr; uniform float reveal; uniform vec3 apex; varying vec3 vC; varying float vA;
@@ -608,15 +703,24 @@ function refresh(){
   let wd=0, tot=0; three.idx.forEach((i,k)=>{ const [al,sz]=vis(i); a[k]=al; s[k]=sz; if(P.td[i]<=st.T){ cnt[labOf(P.fk[i])||'unknown']++; tot++; if(hasD(i)) wd++; } });
   document.getElementById('nodistn').textContent=`(${fmt(tot-wd)})`;
   g.attributes.alpha.needsUpdate=true; g.attributes.size.needsUpdate=true;
-  document.getElementById('legend').innerHTML=['sn','agn','variable','moving','unknown'].map(k=>`<div class="lg"><i style="background:${HEX[k]};box-shadow:0 0 8px ${HEX[k]}"></i><span>${LABNAME[k]}</span><b>${fmt(cnt[k])}</b></div>`).join('')+`<div class="lgnote">${pct(wd/Math.max(tot,1))} have a host-galaxy distance (hosts matched on 16 Nov)</div>`
+  document.getElementById('legend').innerHTML=['sn','agn','variable','moving','unknown'].map(k=>`<div class="lg"><i style="background:${HEX[k]};box-shadow:0 0 8px ${HEX[k]}"></i><span>${LABNAME[k]}</span><b>${fmt(cnt[k])}</b></div>`).join('')+`<div class="lgnote">${pct(wd/Math.max(tot,1))} have a host-galaxy distance</div>`
     +(st.color==='z'?`<div class="zramp"><i style="background:linear-gradient(90deg,${ZRAMP.map(([z,c])=>`rgb(${c.join(',')}) ${z/1.6*100}%`).join(',')})"></i><span><b>z 0</b><b>0.5</b><b>1</b><b>1.6+</b></span></div>`:'');
 }
 function axisLabels(){
-  const host=document.getElementById('axis'); if(st.view!=='3d'){ host.innerHTML=''; return; }
+  const host=document.getElementById('axis'); if(st.view!=='3d'){ flatAxes(host); return; }
   const c=cam(), w=three.cv.clientWidth, h=three.cv.clientHeight, v=new THREE.Vector3();
   const ticks = st.z==='dist' ? EPOCHS.map(([g,txt])=>[HZ*(1-g/GLYMAX), txt, g===4.6, 1.04*coneW(g/GLYMAX)+0.08]) : st.z==='dw' ? [0,100,200,300,400].map(d=>[d/DWMAX*HZ, d+' d', d===200]) : [0,.25,.5,.75,1].map(t=>[t*HZ, monTxt(M.tmin+t*(M.tmax-M.tmin)), false]);
   const t=-three.az-Math.PI/2+0.35;   // keep the scale on the side facing the viewer
   host.innerHTML=ticks.map(([z,txt,hot,rad])=>{ rad=rad??1.1; v.set(Math.cos(t)*rad,Math.sin(t)*rad,z).project(c); return `<span class="${hot?'hot':''}" style="left:${(v.x+1)/2*w}px;top:${(1-v.y)/2*h}px">${txt}</span>`; }).join('');
+}
+function flatAxes(host){
+  if(!three) return; const c=three.ortho, w=three.cv.clientWidth, h=three.cv.clientHeight, v=new THREE.Vector3(), f=M.fields[st.field], out=[];
+  const at=(x,y)=>{ v.set(x,y,0).project(c); return [(v.x+1)/2*w,(1-v.y)/2*h]; };
+  for(let k=-1;k<=1.001;k+=0.5){ const [ra]=tanRaDec(k,0,f), [x,y]=at(-k,-1.12); out.push(`<span style="left:${x-24}px;top:${y}px">${ra.toFixed(2)}°</span>`);
+    const [,dec]=tanRaDec(0,k,f), [x2,y2]=at(1.12,k); out.push(`<span style="left:${x2}px;top:${y2}px">${dec>0?'+':''}${dec.toFixed(2)}°</span>`); }
+  const [xt,yt]=at(0,-1.25), [xd,yd]=at(1.12,1.2);
+  out.push(`<span style="left:${xt-60}px;top:${yt}px">RA (east is left)</span>`, `<span style="left:${xd}px;top:${yd}px">Dec · north up</span>`);
+  host.innerHTML=out.join('');
 }
 function loop(){
   requestAnimationFrame(loop);
@@ -645,13 +749,14 @@ function hostTxt(i){
 function hideTip(){ ftip.hidden=true; ftip.classList.remove('pinned'); if(three&&three.sel){ three.sel.visible=three.path.visible=false; } }
 function showTip(k,e){
   const i=three.idx[k], fk=labOf(P.fk[i]), al=labOf(P.al[i]), both=fk&&al&&fk!=='unknown'&&al!=='unknown', old=fk==='sn'&&P.dw[i]>=200;
-  const id=P.id[i];
+  const id=idOf(i), ra=P.ra[i], dec=P.dec[i];
   const sw=l=>`<i class="lab" style="--c:${HEX[l||'unknown']}"></i>`;
   ftip.innerHTML=`<h4>${M.fields[st.field].name}${old?'<span class="pill late">SN 200 d+</span>': both? (fk===al?'<span class="pill up">Agree</span>':'<span class="pill late">Disagree</span>'):''}</h4>
-   <dl><dt>Object</dt><dd>${id}</dd><dt>First seen</dt><dd>${dayTxt(P.td[i])}</dd><dt>Watched</dt><dd>${P.dw[i]} d</dd><dt>Detections</dt><dd>${P.nobs[i]}</dd>
+   <dl><dt>Object</dt><dd>${id}</dd><dt>RA, Dec</dt><dd>${hms(ra)} ${dms(dec)}<span class="zs">${ra.toFixed(5)}°, ${dec.toFixed(5)}°</span></dd><dt>First seen</dt><dd>${dayTxt(P.td[i])}</dd><dt>Watched</dt><dd>${P.dw[i]} d</dd><dt>Detections</dt><dd>${P.nobs[i]}</dd>
    <dt>Fink</dt><dd>${sw(fk)}${fk?LABNAME[fk]:'n/a'}${fk&&fk!=='unknown'?' '+Math.round(P.sc[i]/2.55)+'%':''}</dd>
    <dt>ALeRCE</dt><dd>${al?sw(al)+LABNAME[al]:'n/a'}</dd>
-   <dt>Host</dt><dd>${hostTxt(i)}</dd></dl>`;
+   <dt>Host</dt><dd>${hostTxt(i)}</dd></dl>
+   ${pinnedK!==null?`<div class="links"><a href="https://lsst.fink-portal.org/${id}" target="_blank" rel="noopener">Fink</a><a href="https://lsst.alerce.online/object/${id}?survey=lsst" target="_blank" rel="noopener">ALeRCE</a><a href="https://lasair.lsst.ac.uk/objects/${id}/" target="_blank" rel="noopener">Lasair</a></div>`:'<div class="hintline">Click to pin, for broker links</div>'}`;
   ftip.hidden=false; ftip.classList.toggle('pinned',pinnedK!==null);
   const px=three.pos[k*3], py=three.pos[k*3+1], pz=three.pos[k*3+2];
   three.sel.geometry.attributes.position.array.set([px,py,pz]); three.sel.geometry.attributes.position.needsUpdate=true; three.sel.visible=true;
@@ -661,26 +766,6 @@ function showTip(k,e){
   ftip.style.left=Math.max(8,x)+'px'; ftip.style.top=Math.max(8,Math.min(y,wrap.height-th-8))+'px';
 }
 
-
-/* live data/points.json (columnar) + data/hosts.json -> the arrays the scene reads */
-function fromPoints(p,hosts){
-  const n=p.id.length, MJD0=60827, map=p.labels.map(l=>Math.max(0,LAB.indexOf(l))), NONE=15;
-  const o={n, id:p.id, td:new Uint16Array(n), f:new Uint8Array(n), dx:new Float32Array(n), dy:new Float32Array(n), dw:new Uint16Array(n), nobs:new Uint16Array(n), fk:new Uint8Array(n), al:new Uint8Array(n), sc:new Uint8Array(n), hk:new Uint8Array(n), z:new Float32Array(n), zlo:new Float32Array(n), zhi:new Float32Array(n)};
-  const H=new Map(); hosts.id.forEach((id,k)=>H.set(id,k));
-  let tmin=1e9, tmax=-1e9, old=0; const pair={}, age={};
-  for(let i=0;i<n;i++){
-    const td=Math.max(0,Math.round(p.first[i]-MJD0)); o.td[i]=td; if(td<tmin) tmin=td; if(td>tmax) tmax=td;
-    o.f[i]=p.field[i]; o.dx[i]=p.dx[i]*RS; o.dy[i]=p.dy[i]*RS; o.dw[i]=p.days[i]; o.nobs[i]=p.n[i];
-    o.fk[i]=p.fink[i]==null?NONE:map[p.fink[i]]; o.al[i]=p.alerce[i]==null?NONE:map[p.alerce[i]]; o.sc[i]=Math.round((p.score[i]||0)*255);
-    const k=H.get(p.id[i]); if(k!==undefined){ o.hk[i]=hosts.hk[k]; o.z[i]=hosts.z[k]/1000; o.zlo[i]=hosts.zlo[k]/1000; o.zhi[i]=hosts.zhi[k]/1000; }
-    const fk=p.fink[i]==null?'none':LAB[o.fk[i]], al=p.alerce[i]==null?null:LAB[o.al[i]];
-    if(fk==='sn'&&p.days[i]>=200) old++;
-    if(fk!=='none'&&al){ const key=fk+'|'+al; pair[key]=(pair[key]||0)+1; }
-    let b=0; while(b<8 && p.days[i]>=M.agebins[b+1]) b++; (age[b]=age[b]||{})[fk]=(age[b][fk]||0)+1;
-  }
-  Object.assign(M,{tmin,tmax,count:n,old_sn:old,date:p.date,age,pair:Object.entries(pair).map(([k,v])=>[...k.split('|'),v])});
-  return o;
-}
 
 function fieldButtons(){
   const counts=[0,0,0,0]; for(let i=0;i<P.n;i++) counts[P.f[i]]++;
@@ -717,14 +802,31 @@ function sankey(){
   Rr.forEach(k=>{ el('rect',{x:rx,y:ry[k],width:nw,height:Math.max(rsum[k]*scale,1),fill:HEX[k]},s); const t=el('text',{x:rx+nw+6,y:ry[k]+rsum[k]*scale/2+4},s); t.textContent=`${LABNAME[k]} ${fmt(rsum[k])}`+(k==='sn'&&snsn?` · both ${snsn[2]}`:''); if(k==='sn') t.style.fill=css('--ink'); });
 }
 
-function farCharts(){ ageChart(); sankey(); }
+function zChart(){
+  const host=document.getElementById('rb-z'), cats=['sn','agn','variable','unknown'], H=M.zhist||{};
+  host.replaceChildren();
+  cats.forEach(c=>{ const bins=H[c]||[], tot=bins.reduce((a,b)=>a+b,0), wrap=document.createElement('div'); host.appendChild(wrap);
+    let acc=0, med=null; bins.forEach((b,k)=>{ acc+=b; if(med===null && acc>=tot/2) med=(k+0.5)/10; });
+    const W=260,Hh=120,p=18, s=svgIn(W,Hh+30,wrap), max=Math.max(1,...bins), bw=(W-p)/20;
+    el('text',{x:0,y:12},s).textContent=`${LABNAME[c]} · ${fmt(tot)} with a host`+(med!==null?` · median z ${med.toFixed(2)}`:'');
+    bins.forEach((b,k)=>el('title',{},el('rect',{x:p+k*bw+1,y:Hh+16-(b/max)*(Hh-10),width:bw-2,height:(b/max)*(Hh-10),fill:HEX[c],'fill-opacity':c==='unknown'?.45:.85},s)).textContent=`z ${(k/10).toFixed(1)}–${((k+1)/10).toFixed(1)}: ${fmt(b)}`);
+    [0,0.5,1,1.5,2].forEach(z=>el('text',{x:p+z*10*bw,y:Hh+28,'text-anchor':'middle'},s).textContent=z===2?'2+':z); });
+  const h=M.hosts||{}; document.getElementById('z-note').textContent=`${fmt(h.matched||0)} of ${fmt(M.count)} objects have a host match: ${fmt(h.spec||0)} with a spectroscopic redshift, ${fmt(h.photo||0)} photometric, ${fmt(h.point||0)} on a point source (no distance). Bins are 0.1 wide.`;
+}
+function farNotes(){
+  const rows=(M.sn_on_point||[]).filter(r=>r.sn>0).map(r=>`${r.field} ${fmt(r.on_point)} of ${fmt(r.sn)} (${pct(r.on_point/r.sn)})`);
+  document.getElementById('cv-point').textContent=rows.join(', ');
+  document.getElementById('far-date').textContent='deep-field data up to '+new Date(M.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+}
+function farCharts(){ ageChart(); sankey(); zChart(); }
 let farLoaded=false;
 function loadFar(){
   if(farLoaded){ size(); return; } farLoaded=true;
   if(typeof THREE==='undefined'){ document.getElementById('scene').insertAdjacentHTML('beforeend','<p class="err">The 3D library did not load.</p>'); return; }
   initThree(); dims();
-  Promise.all(['data/points.json','data/hosts.json'].map(p=>fetch(p).then(r=>{ if(!r.ok) throw new Error(p+' '+r.status); return r.json(); })))
-    .then(([pts,hosts])=>{ P=fromPoints(pts,hosts); farCounts(); farTime(); fieldButtons(); buildField(); farCharts(); setStamp(); })
+  Promise.all([fetch('data/far.json').then(r=>{ if(!r.ok) throw new Error('far.json '+r.status); return r.json(); }),
+               fetch('data/far.bin.gz').then(r=>{ if(!r.ok) throw new Error('far.bin.gz '+r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })])
+    .then(([meta,buf])=>{ Object.assign(M,meta); P=parse(buf); farCounts(); farTime(); fieldButtons(); buildField(); farCharts(); farNotes(); setStamp(); })
     .catch(err=>{ document.getElementById('scene').insertAdjacentHTML('beforeend',`<p class="err">Could not load the field data (${err.message}).</p>`); });
 }
 
@@ -732,10 +834,10 @@ function drawCharts(){ if(D){ dayBars(); funnel(); } if(P) farCharts(); }
 const stamp=document.getElementById('stamp');
 function setStamp(){ const far=!document.getElementById('far').hidden;
   stamp.textContent = far ? (M.date? 'Rubin alerts up to '+new Date(M.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : 'Loading the deep fields')
-    : D ? 'Updated '+dm(D.polled_at)+', '+gtLabel(POLL).replace(' GT','')+' Guatemala time' : 'Loading'; }
+    : D ? 'Updated '+dm(D.polled_at)+', '+gtLabel(POLL) : 'Loading'; }
 function initNear(N){
   D=N; POLL=new Date(N.polled_at); out=N.outcomes; left=Math.max(1,out.confirmed_neo+out.not_neo+out.lost+out.unresolved);
-  const h=POLL.getUTCHours(); NIGHT0=new Date(Date.UTC(POLL.getUTCFullYear(),POLL.getUTCMonth(),POLL.getUTCDate()+(h<11?0:1)));   // the night in progress, else the coming one
+  setNight(POLL);   // the night in progress at the last check, else the coming one
   objs=N.now.filter(o=>o.ra!=null && o.dec!=null).map(o=>({...o, raDeg:o.ra*15, m:o.h!=null?diam(o.h):null}));
   counts(); table(); dayBars(); funnel(); renderSky(); setStamp();
 }
@@ -747,6 +849,7 @@ Promise.all(['state/latest.json','data/views.json','state/headers.json'].map(p=>
     now: rows.map(r=>({id:r.Temp_Desig, score:r.Score, ra:r['R.A.'], dec:r['Decl.'], v:r.V, h:r.H, nobs:r.NObs, arc:r.Arc, unseen:r.Not_Seen_dys})),
     days: v.days.slice(-21), since: v.days[0].day, outcomes: v.outcomes.all_time }))
   .catch(err=>{ stamp.textContent='Asteroid data did not load'; sky.insertAdjacentHTML('beforeend',`<p class="err" style="position:absolute;left:16px;top:12px">Could not load the asteroid data (${err.message}).</p>`); });
+fetch('data/far.json').then(r=>r.ok?r.json():null).then(m=>{ if(m && !P){ Object.assign(M,m); farNotes(); } }).catch(()=>{});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawCharts);
 new MutationObserver(drawCharts).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 

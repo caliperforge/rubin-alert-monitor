@@ -1,0 +1,49 @@
+import gzip, json, shutil, struct, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).parents[1]
+RECORD = struct.Struct("<HBhhHHBBIIBHHHff")
+
+
+def build(tmp_path, points, hosts=None, objects=None):
+    (tmp_path / "web").mkdir()
+    shutil.copy(ROOT / "web/far.py", tmp_path / "web/far.py")
+    (tmp_path / "alert_monitor").mkdir()
+    shutil.copy(ROOT / "alert_monitor/fields.json", tmp_path / "alert_monitor/fields.json")
+    (tmp_path / "data/objects").mkdir(parents=True)
+    (tmp_path / "data/points.json").write_text(json.dumps(points))
+    if hosts:
+        (tmp_path / "data/hosts.json").write_text(json.dumps(hosts))
+    if objects:
+        with gzip.open(tmp_path / "data/objects/2026-11-28.jsonl.gz", "wt") as f:
+            for o in objects:
+                f.write(json.dumps(o) + "\n")
+    subprocess.run([sys.executable, "web/far.py", str(tmp_path / "out")], cwd=tmp_path, check=True)
+    meta = json.loads((tmp_path / "out/far.json").read_text())
+    raw = gzip.decompress((tmp_path / "out/far.bin.gz").read_bytes())
+    return meta, [RECORD.unpack_from(raw, k * RECORD.size) for k in range(len(raw) // RECORD.size)]
+
+
+POINTS = {"date": "2026-11-28", "labels": ["agn", "moving", "sn", "unknown", "variable"],
+          "field": [1, 1], "dx": [0.25, 0.0], "dy": [-0.5, 0.0], "first": [61000.4, 60990.6], "days": [250, 3], "n": [40, 2],
+          "fink": [2, None], "alerce": [0, None], "score": [1.0, 0.0], "id": ["313875415113400364", "7"]}
+
+
+def test_record_round_trip_with_host_and_exact_position(tmp_path):
+    hosts = {"id": ["313875415113400364"], "hk": [1], "z": [0], "zlo": [0], "zhi": [0]}
+    objects = [{"id": "313875415113400364", "ra": 62.1, "dec": -49.2}]
+    meta, recs = build(tmp_path, POINTS, hosts, objects)
+    td, f, dx, dy, dw, nobs, codes, sc, lo, hi, hk, z, zlo, zhi, ra, dec = recs[0]
+    assert (td, f, dx, dy, dw, nobs, codes >> 4, codes & 15, sc) == (173, 1, 1025, -2050, 250, 40, 1, 2, 255)
+    assert (hi << 32 | lo) == 313875415113400364 and hk == 1
+    assert abs(ra - 62.1) < 1e-4 and abs(dec + 49.2) < 1e-4
+    assert recs[1][6] == (15 << 4) | 15
+    assert meta["count"] == 2 and meta["old_sn"] == 1
+    assert meta["sn_on_point"][1] == {"field": "EDFS", "sn": 1, "on_point": 1}
+    assert meta["pair"] == [["sn", "agn", 1]]
+
+
+def test_position_falls_back_to_the_tangent_plane(tmp_path):
+    meta, recs = build(tmp_path, POINTS)
+    assert abs(recs[1][14] - 61.96) < 1e-4 and abs(recs[1][15] + 48.71) < 1e-4
+    assert meta["exact_positions"] == 0 and meta["hosts"]["matched"] == 0
