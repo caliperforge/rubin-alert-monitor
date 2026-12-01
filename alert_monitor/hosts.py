@@ -4,7 +4,7 @@ import json
 import math
 from collections.abc import Callable
 from pathlib import Path
-from urllib.request import urlretrieve
+import subprocess
 
 import astropy.units as u
 import numpy as np
@@ -45,7 +45,9 @@ def boxes(field: dict, radius: float) -> list[str]:
 def fetch(url: str, path: Path) -> Path:
     if not path.exists():
         part = path.with_suffix(".part")
-        urlretrieve(url + path.name, part)
+        # The sweeps are 0.3-2.6 GB each and the NERSC portal drops long transfers; curl resumes the .part file.
+        subprocess.run(["curl", "-fsSL", "--retry", "10", "--retry-all-errors", "--retry-delay", "5",
+                        "-C", "-", "-o", str(part), url + path.name], check=True)
         part.rename(path)
     return path
 
