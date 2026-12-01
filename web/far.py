@@ -4,7 +4,11 @@ Run by the pages workflow: python3 web/far.py <out dir>. Stdlib only.
 far.bin holds one 36-byte little-endian record per object (layout in RECORD); far.json holds the
 field list, the summary counts and the caveat figures the page prints.
 """
-import gzip, json, math, struct, sys
+import gzip
+import json
+import math
+import struct
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 

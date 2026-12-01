@@ -1,3 +1,4 @@
+import gzip
 import json
 from pathlib import Path
 
@@ -72,3 +73,56 @@ def test_output_in_page_shape(tmp_path):
     assert h["kinds"] == {"1": "on a point source", "2": "photometric host", "3": "spectroscopic host"}
     assert h["id"] == ["7", "8", "1"]
     assert {len(h[k]) for k in ("id", "hk", "z", "zlo", "zhi")} == {3}
+
+
+def checked(ras: list[float], fink: list[int | None], fields: list[int] | None = None, load=lambda f: CAT) -> dict:
+    ids = [f"o{k}" for k in range(len(ras))]
+    fields = fields or [0] * len(ras)
+    positions = {i: (ra, DEC) for i, ra in zip(ids, ras)}
+    built = hosts.update(held(), ids, fields, positions, lambda f: CAT)
+    points = {"date": "2026-11-28", "labels": ["sn", "variable"], "id": ids, "field": fields, "fink": fink}
+    return hosts.check(built, points, positions, load)
+
+
+def test_check_exact_spec_photo_match():
+    out = checked([150.08], [0])
+    assert out["fields"][0]["photoz"] == out["total"]["photoz"] == {"n": 1, "median": 0.0, "outliers": 0.0, "covered": 1.0}
+
+
+def test_check_outlier_not_covered_and_refusals():
+    assert checked([150.09], [0])["total"]["photoz"] == {"n": 1, "median": 0.2727, "outliers": 1.0, "covered": 0.0}
+    assert checked([150.09, 150.06, 150.00], [0, 0, 0])["total"]["photoz"]["n"] == 2
+    no_pz = CAT.copy()
+    no_pz["Z_PHOT_MEDIAN"][no_pz["RA"] == 150.06] = -99
+    assert checked([150.09, 150.06, 150.00], [0, 0, 0], load=lambda f: no_pz)["total"]["photoz"]["n"] == 1
+
+
+def test_check_hk_counts_per_fink_label():
+    out = checked([150.05, 150.00, 150.08, 150.01, 150.08, 150.05], [0, 1, 0, 1, None, 0], [0, 0, 0, 0, 0, 1])
+    assert out["fields"][0]["fink"] == {"sn": {"1": 1, "2": 0, "3": 1, "none": 0}, "variable": {"1": 0, "2": 1, "3": 0, "none": 1}}
+    assert out["fields"][1]["fink"] == {"sn": {"1": 1, "2": 0, "3": 0, "none": 0}}
+    assert out["total"]["fink"] == {"sn": {"1": 2, "2": 0, "3": 1, "none": 0}, "variable": {"1": 0, "2": 1, "3": 0, "none": 1}}
+    assert out["fields"][0]["photoz"]["n"] == 2
+    assert out["fields"][2:] == [{"photoz": {"n": 0, "median": None, "outliers": None, "covered": None}, "fink": {}}] * 2
+
+
+def test_main_check_leaves_hosts_json(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    hosts.OBJECTS.mkdir(parents=True)
+    positions = {"1": (150.08, DEC), "2": (150.00, DEC)}
+    hosts.write(hosts.update(held(), ["1"], [0], positions, lambda f: CAT))
+    before = hosts.OUT.read_bytes()
+    hosts.POINTS.write_text(json.dumps({"date": "2026-11-28", "labels": ["sn"], "id": ["1", "2"], "field": [0, 0], "fink": [0, 0]}))
+    day = "\n".join(json.dumps({"id": i, "ra": ra, "dec": dec}) for i, (ra, dec) in positions.items())
+    (hosts.OBJECTS / "2026-11-28.jsonl.gz").write_bytes(gzip.compress(day.encode()))
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    CAT.write(cache / "150.66_0.85.parquet", format="parquet")
+    hosts.main(["--check", "--fields-cache", str(cache)])
+    assert hosts.OUT.read_bytes() == before
+    assert json.loads(hosts.CHECK.read_text())["total"] == {
+        "photoz": {"n": 1, "median": 0.0, "outliers": 0.0, "covered": 1.0},
+        "fink": {"sn": {"1": 0, "2": 0, "3": 1, "none": 1}},
+    }
+    hosts.main(["--fields-cache", str(cache)])
+    assert json.loads(hosts.OUT.read_text())["id"] == ["7", "8", "1", "2"]

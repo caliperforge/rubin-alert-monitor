@@ -23,7 +23,8 @@ def test_checkout_fetches_submodules():
 
 
 def test_assemble_copies_the_web_page_and_packs_the_far_data(tmp_path):
-    import json, shutil
+    import json
+    import shutil
     (tmp_path / "web").mkdir()
     (tmp_path / "web/index.html").write_text("web/index.html")
     (tmp_path / "web/og.png").write_bytes(b"png")

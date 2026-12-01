@@ -16,6 +16,7 @@ from alert_monitor import ingest
 OBJECTS = Path("data/objects")
 POINTS = Path("data/points.json")
 OUT = Path("data/hosts.json")
+CHECK = Path("data/hosts_check.json")
 SWEEP = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr10/south/sweep/10.1/"
 PZ = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr10/south/sweep/10.1-photo-z/"
 COLUMNS = ["RA", "DEC", "TYPE", "SHAPE_R", "Z_SPEC", "Z_PHOT_MEDIAN", "Z_PHOT_L68", "Z_PHOT_U68"]
@@ -84,17 +85,70 @@ def host(row) -> Host | None:
     return 2, z, lo, hi
 
 
-def match(coords: SkyCoord, cat: Table) -> list[Host | None]:
+def nearest(coords: SkyCoord, cat: Table) -> list[int | None]:
     sources = SkyCoord(ra=cat["RA"], dec=cat["DEC"], unit="deg")
     obj, src, sep, _ = sources.search_around_sky(coords, MATCH * u.arcsec)
     arcsec = np.asarray(sep.arcsec)
     kind = np.asarray(cat["TYPE"])[src]
     limit = np.where(kind == "PSF", 1.0, np.clip(3 * np.asarray(cat["SHAPE_R"])[src], 1, MATCH))
     near = (kind != "DUP") & (arcsec <= limit)
-    nearest: dict[int, int] = {}
+    found: dict[int, int] = {}
     for i in np.argsort(arcsec[near], kind="stable"):
-        nearest.setdefault(int(obj[near][i]), int(src[near][i]))
-    return [host(cat[nearest[i]]) if i in nearest else None for i in range(len(coords))]
+        found.setdefault(int(obj[near][i]), int(src[near][i]))
+    return [found.get(i) for i in range(len(coords))]
+
+
+def match(coords: SkyCoord, cat: Table) -> list[Host | None]:
+    return [None if j is None else host(cat[j]) for j in nearest(coords, cat)]
+
+
+def photoz(pairs: list[list[float]]) -> dict:
+    if not pairs:
+        return {"n": 0, "median": None, "outliers": None, "covered": None}
+    zs, zp, lo, hi = np.array(pairs).T
+    dz = np.abs(zp - zs) / (1 + zs)
+    return {
+        "n": len(pairs),
+        "median": round(float(np.median(dz)), 4),
+        "outliers": round(float(np.mean(dz > 0.15)), 4),
+        "covered": round(float(np.mean((lo <= zs) & (zs <= hi))), 4),
+    }
+
+
+def check(
+    hosts: dict,
+    points: dict,
+    positions: dict[str, tuple[float, float]],
+    load: Callable[[int], Table],
+) -> dict:
+    hk = dict(zip(hosts["id"], hosts["hk"]))
+    n = len(ingest.load_config()["fields"])
+    fink: list[dict[str, dict[str, int]]] = [{} for _ in range(n)]
+    spec: dict[int, list[str]] = {}
+    for i, f, k in zip(points["id"], points["field"], points["fink"]):
+        if k is not None:
+            counts = fink[f].setdefault(points["labels"][k], dict.fromkeys(("1", "2", "3", "none"), 0))
+            counts[str(hk[i]) if i in hk else "none"] += 1
+        if hk.get(i) == 3:
+            spec.setdefault(f, []).append(i)
+    pairs: list[list[list[float]]] = [[] for _ in range(n)]
+    for f, ids in spec.items():
+        cat = load(f)
+        coords = SkyCoord(ra=[positions[i][0] for i in ids], dec=[positions[i][1] for i in ids], unit="deg")
+        rows = [j for j in nearest(coords, cat) if j is not None]
+        z = np.column_stack([np.asarray(cat[k], dtype=float)[rows] for k in COLUMNS[4:]])
+        pairs[f] = z[z[:, 1] >= 0].tolist()
+    total: dict[str, dict[str, int]] = {}
+    for counts in fink:
+        for label, c in counts.items():
+            t = total.setdefault(label, dict.fromkeys(c, 0))
+            for key, v in c.items():
+                t[key] += v
+    return {
+        "date": points["date"],
+        "fields": [{"photoz": photoz(p), "fink": c} for p, c in zip(pairs, fink)],
+        "total": {"photoz": photoz([p for ps in pairs for p in ps]), "fink": total},
+    }
 
 
 def update(
@@ -125,14 +179,26 @@ def write(hosts: dict, out: Path = OUT) -> None:
     out.write_text(json.dumps(hosts, separators=(",", ":")))
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fields-cache", type=Path, required=True)
-    cache = parser.parse_args().fields_cache
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
     config = ingest.load_config()
     points = json.loads(POINTS.read_text())
     day = gzip.decompress((OBJECTS / f"{points['date']}.jsonl.gz").read_bytes()).decode()
     positions = {r["id"]: (r["ra"], r["dec"]) for r in map(json.loads, day.splitlines())}
     radius = config["radius"] / 3600
     hosts = json.loads(OUT.read_text())
-    write(update(hosts, points["id"], points["field"], positions, lambda f: catalogue(config["fields"][f], radius, cache)))
+
+    def load(f: int) -> Table:
+        return catalogue(config["fields"][f], radius, args.fields_cache)
+
+    if args.check:
+        CHECK.write_text(json.dumps(check(hosts, points, positions, load), separators=(",", ":")))
+    else:
+        write(update(hosts, points["id"], points["field"], positions, load))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,4 +1,9 @@
-import gzip, json, shutil, struct, subprocess, sys
+import gzip
+import json
+import shutil
+import struct
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
@@ -33,7 +38,7 @@ def test_record_round_trip_with_host_and_exact_position(tmp_path):
     hosts = {"id": ["313875415113400364"], "hk": [1], "z": [0], "zlo": [0], "zhi": [0]}
     objects = [{"id": "313875415113400364", "ra": 62.1, "dec": -49.2}]
     meta, recs = build(tmp_path, POINTS, hosts, objects)
-    td, f, dx, dy, dw, nobs, codes, sc, lo, hi, hk, z, zlo, zhi, ra, dec = recs[0]
+    td, f, dx, dy, dw, nobs, codes, sc, lo, hi, hk, _z, _zlo, _zhi, ra, dec = recs[0]
     assert (td, f, dx, dy, dw, nobs, codes >> 4, codes & 15, sc) == (173, 1, 1025, -2050, 250, 40, 1, 2, 255)
     assert (hi << 32 | lo) == 313875415113400364 and hk == 1
     assert abs(ra - 62.1) < 1e-4 and abs(dec + 49.2) < 1e-4
