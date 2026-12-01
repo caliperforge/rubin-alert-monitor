@@ -1,11 +1,13 @@
 import gzip
 import json
+import subprocess
 from pathlib import Path
 
+import pytest
 from astropy.coordinates import SkyCoord
 from astropy.table import Table
 
-from alert_monitor import hosts
+from alert_monitor import hosts, ingest
 
 ROOT = Path(__file__).parents[1]
 CAT = Table.read(ROOT / "tests" / "fixtures" / "hosts_sweep.csv", format="ascii.csv")
@@ -126,3 +128,46 @@ def test_main_check_leaves_hosts_json(tmp_path, monkeypatch):
     }
     hosts.main(["--fields-cache", str(cache)])
     assert json.loads(hosts.OUT.read_text())["id"] == ["7", "8", "1", "2"]
+
+
+FIELDS = ingest.load_config()["fields"]
+
+
+def recorded(monkeypatch) -> list:
+    calls = []
+    monkeypatch.setattr(hosts.subprocess, "run", lambda cmd, check: calls.append(cmd))
+    return calls
+
+
+def test_empty_cache_downloads_the_four_parquets_once(tmp_path, monkeypatch):
+    calls = recorded(monkeypatch)
+    cache = tmp_path / "hosts"
+    hosts.restore(cache, "hosts-cache-v1", FIELDS)
+    names = ["150.66_0.85.parquet", "61.96_-48.71.parquet", "9.45_-44.0.parquet", "53.1_-28.1.parquet"]
+    assert [hosts.parquet(f) for f in FIELDS] == names
+    assert calls == [["gh", "release", "download", "hosts-cache-v1", "--dir", str(cache),
+                      *[a for n in names for a in ("--pattern", n)]]]
+    assert cache.is_dir()
+
+
+def test_full_cache_downloads_nothing(tmp_path, monkeypatch):
+    calls = recorded(monkeypatch)
+    for f in FIELDS:
+        (tmp_path / hosts.parquet(f)).write_bytes(b"")
+    hosts.restore(tmp_path, "hosts-cache-v1", FIELDS)
+    assert calls == []
+
+
+def test_failed_download_stops_in_one_line_and_leaves_hosts_json(tmp_path, monkeypatch):
+    def fail(cmd, check):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(hosts.subprocess, "run", fail)
+    monkeypatch.chdir(tmp_path)
+    hosts.OUT.parent.mkdir()
+    hosts.write(held())
+    before = hosts.OUT.read_bytes()
+    with pytest.raises(SystemExit) as stop:
+        hosts.main(["--fields-cache", str(tmp_path / "empty"), "--cache-release", "hosts-cache-v1"])
+    assert str(stop.value) == "hosts: gh release download hosts-cache-v1 failed"
+    assert hosts.OUT.read_bytes() == before

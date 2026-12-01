@@ -2,9 +2,9 @@ import argparse
 import gzip
 import json
 import math
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
-import subprocess
 
 import astropy.units as u
 import numpy as np
@@ -53,8 +53,23 @@ def fetch(url: str, path: Path) -> Path:
     return path
 
 
+def parquet(field: dict) -> str:
+    return f"{field['ra']}_{field['dec']}.parquet"
+
+
+def restore(cache: Path, tag: str, fields: list[dict]) -> None:
+    if cache.exists() and any(cache.iterdir()):
+        return
+    cache.mkdir(parents=True, exist_ok=True)
+    patterns = [a for f in fields for a in ("--pattern", parquet(f))]
+    try:
+        subprocess.run(["gh", "release", "download", tag, "--dir", str(cache), *patterns], check=True)
+    except subprocess.CalledProcessError:
+        raise SystemExit(f"hosts: gh release download {tag} failed")
+
+
 def catalogue(field: dict, radius: float, cache: Path) -> Table:
-    out = cache / f"{field['ra']}_{field['dec']}.parquet"
+    out = cache / parquet(field)
     if out.exists():
         return Table.read(out, format="parquet")
     cache.mkdir(parents=True, exist_ok=True)
@@ -183,8 +198,11 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fields-cache", type=Path, required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--cache-release")
     args = parser.parse_args(argv)
     config = ingest.load_config()
+    if args.cache_release:
+        restore(args.fields_cache, args.cache_release, config["fields"])
     points = json.loads(POINTS.read_text())
     day = gzip.decompress((OBJECTS / f"{points['date']}.jsonl.gz").read_bytes()).decode()
     positions = {r["id"]: (r["ra"], r["dec"]) for r in map(json.loads, day.splitlines())}

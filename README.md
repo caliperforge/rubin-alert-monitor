@@ -104,5 +104,6 @@ After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids
 - `uv run python -m alert_monitor.checks.labels` runs the label checks on today's snapshot.
 - `uv run python -m alert_monitor.points` writes `data/points.json` from the newest objects day.
 - `uv run python -m alert_monitor.hosts --fields-cache ~/cf_work/rubin-hosts` adds host-galaxy redshifts for ids missing from `data/hosts.json`.
+- `uv run python -m alert_monitor.hosts --fields-cache <dir> --cache-release <tag>` does the same, first filling an empty `<dir>` with the four field parquet files from release `<tag>` via `gh release download`.
 - `uv run python -m alert_monitor.hosts --check --fields-cache ~/cf_work/rubin-hosts` writes `data/hosts_check.json` (the photo-z vs spec-z check and hk counts per Fink label, per field and in total) and leaves `data/hosts.json` unchanged.
 - `gh workflow run daily.yml`, or **Run workflow** on the Actions tab, runs the daily job by hand.
