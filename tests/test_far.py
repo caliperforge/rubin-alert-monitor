@@ -6,15 +6,20 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parents[1]
 RECORD = struct.Struct("<HBhhHHBBIIBHHHff")
 
 
-def build(tmp_path, points, hosts=None, objects=None):
+def build(tmp_path, points, hosts=None, objects=None, fields=None):
     (tmp_path / "web").mkdir()
     shutil.copy(ROOT / "web/far.py", tmp_path / "web/far.py")
     (tmp_path / "alert_monitor").mkdir()
-    shutil.copy(ROOT / "alert_monitor/fields.json", tmp_path / "alert_monitor/fields.json")
+    if fields is None:
+        shutil.copy(ROOT / "alert_monitor/fields.json", tmp_path / "alert_monitor/fields.json")
+    else:
+        (tmp_path / "alert_monitor/fields.json").write_text(json.dumps({"fields": fields}))
     (tmp_path / "data/objects").mkdir(parents=True)
     (tmp_path / "data/points.json").write_text(json.dumps(points))
     if hosts:
@@ -52,3 +57,15 @@ def test_position_falls_back_to_the_tangent_plane(tmp_path):
     meta, recs = build(tmp_path, POINTS)
     assert abs(recs[1][14] - 61.96) < 1e-4 and abs(recs[1][15] + 48.71) < 1e-4
     assert meta["exact_positions"] == 0 and meta["hosts"]["matched"] == 0
+
+
+def test_field_names_come_from_fields_json(tmp_path):
+    names = ["A", "B", "C", "D", "E"]
+    meta, _ = build(tmp_path, POINTS, fields=[{"name": n, "ra": 10.0 * k, "dec": -5.0 * k} for k, n in enumerate(names)])
+    assert [f["name"] for f in meta["fields"]] == names
+    assert [r["field"] for r in meta["sn_on_point"]] == names
+
+
+def test_unnamed_field_fails_the_build(tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):
+        build(tmp_path, POINTS, fields=[{"ra": 1.0, "dec": 2.0}, {"ra": 61.96, "dec": -48.71}])
