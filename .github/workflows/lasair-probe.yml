@@ -1,0 +1,41 @@
+name: lasair-probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv run python - <<'EOF'
+          from datetime import UTC, datetime, timedelta
+          from urllib.error import HTTPError
+
+          from alert_monitor import ingest
+          from alert_monitor.sources import lasair
+
+          def fetch(endpoint, params, token):
+              try:
+                  answer = lasair.fetch(endpoint, params, token)
+              except HTTPError as exc:
+                  print(endpoint, exc.code, exc.read().decode())
+                  raise
+              if endpoint == "query/":
+                  if isinstance(answer, list):
+                      print("rows", len(answer), "keys", list(answer[0]) if answer else [])
+                  else:
+                      print("answer", answer)
+              return answer
+
+          config = ingest.load_config()
+          at = (datetime.now(UTC) - timedelta(days=6)).strftime("%Y-%m-%dT%H:%M:%SZ")
+          list(lasair.records({**config, "fields": config["fields"][:1]}, at, fetch=fetch))
+          EOF
+        env:
+          LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}

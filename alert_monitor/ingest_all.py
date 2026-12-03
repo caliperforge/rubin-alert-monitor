@@ -70,6 +70,14 @@ def _fresh(rows: list[dict], before: dict, seen: set[str], at: str) -> dict:
     }
 
 
+def _status(entry: dict, brokers: dict) -> str:
+    if "skipped" in entry or (entry["errors"] and not entry["rows"]):
+        return "error"
+    if entry["new_ids"]:
+        return "ok"
+    return "suspect" if any(e["new_ids"] for e in brokers.values()) else "quiet"
+
+
 def _why(error: str) -> str:
     status = re.search(r"HTTP Error (\d+)", error)
     return status[1] if status else error.split(":")[0]
@@ -109,6 +117,8 @@ def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOU
         got += rows
     if not got:
         raise RuntimeError(f"no broker returned rows: { {b: e['errors'] for b, e in brokers.items()} }")
+    for e in brokers.values():
+        e["status"] = _status(e, brokers)
     merged = merge.merge(got)
     validate = Draft202012Validator(SCHEMA).validate
     for r in merged:
@@ -119,6 +129,11 @@ def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOU
     path.write_bytes(gzip.compress(lines.encode(), mtime=0))
     (out_dir / f"{at[:10]}.header.json").write_text(json.dumps({"date": at[:10], "brokers": brokers}))
     print(_summary(at[:10], brokers, headers))
+    if any(
+        e["status"] == "error" or (e["status"] == "suspect" and [h.get(b, {}).get("status") for h in headers[-1:]] == ["suspect"])
+        for b, e in brokers.items()
+    ):
+        sys.exit(1)
     return path
 
 

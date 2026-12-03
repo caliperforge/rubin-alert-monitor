@@ -16,6 +16,7 @@ def tile(entry: dict) -> dict:
         "stale": entry["stale"],
         "truncated": entry.get("truncated", False),
         "errors": entry["errors"],
+        "status": entry["status"],
     }
 
 
