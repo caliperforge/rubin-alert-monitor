@@ -1,11 +1,12 @@
+import gzip
 import json
 import ssl
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import URLError
 
 import pytest
-from astropy.time import Time
 
 from alert_monitor import ingest, ingest_all
 from alert_monitor.sources import alerce, lasair
@@ -19,6 +20,7 @@ FIELD0 = {**CONFIG, "fields": CONFIG["fields"][:1]}
 AT = "2026-11-07T06:00:00Z"
 IDS = [str(row["diaObjectId"]) for row in QUERY]
 NO_ROWS = {"newest": None, "new_ids": 0, "stale": False, "behind_days": None, "behind": False, "status": "error"}
+FAILED = {"last_run": None, "empty": "error"}
 
 
 @pytest.fixture
@@ -34,10 +36,14 @@ def replay(calls):
     return fetch
 
 
-def run(tmp_path, fetch):
+def run(tmp_path, fetch, last_run=None, exits=True):
     out = tmp_path / "objects"
+    if last_run is not None:
+        out.mkdir()
+        (out / "2026-11-06.header.json").write_text(json.dumps({"brokers": {"lasair": {"last_run": last_run}}}))
+        (out / "2026-11-06.jsonl.gz").write_bytes(gzip.compress(b""))
     sources = {"alerce": (alerce.records, lambda field, config: ALERCE), "lasair": (lasair.records, fetch)}
-    with pytest.raises(SystemExit, match="^1$"):
+    with pytest.raises(SystemExit, match="^1$") if exits else nullcontext():
         ingest_all.run(FIELD0, AT, out, sources)
     return json.loads((out / "2026-11-07.header.json").read_text())["brokers"]
 
@@ -50,10 +56,13 @@ def test_replay_yields_sherlock_classes_in_query_order(token, valid):
         valid(r)
 
 
-def test_sherlock_batches_of_ten_in_query_order(token):
+@pytest.mark.parametrize(
+    ("window", "since"),
+    [({}, lasair.mjd(AT) - 7), ({"last_run": None}, lasair.mjd(AT) - 7), ({"last_run": 61340.5}, 61340.5)],
+)
+def test_sherlock_batches_of_ten_in_query_order(token, window, since):
     calls = []
-    list(lasair.records({**CONFIG, "fields": [{"ra": 10.0, "dec": 0.0}]}, AT, fetch=replay(calls)))
-    since = Time("2026-11-07T06:00:00", format="isot", scale="utc").tai.mjd - 1  # pyright: ignore[reportAttributeAccessIssue]
+    list(lasair.records({**CONFIG, "fields": [{"ra": 10.0, "dec": 0.0}], **window}, AT, fetch=replay(calls)))
     conditions = f"decl BETWEEN -1.0 AND 1.0 AND ra BETWEEN 9.0 AND 11.0 AND lastDiaSourceMjdTai > {since}"
     assert calls[0] == ("query/", {"selected": lasair.SELECTED, "tables": "objects", "conditions": conditions, "limit": 100})
     assert [p["objectIds"].split(",") for _, p in calls[1:]] == [IDS[:10], IDS[10:20], IDS[20:]]
@@ -76,15 +85,15 @@ def test_no_token_skips_before_any_call(monkeypatch, tmp_path, value):
     calls = []
     with pytest.raises(lasair.Skipped, match="no token"):
         list(lasair.records(FIELD0, AT, fetch=replay(calls)))
-    assert run(tmp_path, replay(calls))["lasair"] == {"rows": 0, "errors": [], "calls": 0, "unmapped": {}, "skipped": "no token", **NO_ROWS}
+    assert run(tmp_path, replay(calls))["lasair"] == {"rows": 0, "errors": [], "calls": 0, "unmapped": {}, "skipped": "no token", **NO_ROWS, **FAILED}
     assert calls == []
 
 
 @pytest.mark.parametrize(
     ("reason", "entry"),
     [
-        (ssl.SSLCertVerificationError(), {"rows": 0, "errors": [], "calls": 1, "unmapped": {}, "skipped": "host unreachable", **NO_ROWS}),
-        ("refused", {"rows": 0, "errors": ["URLError: <urlopen error refused>"], "calls": 1, "unmapped": {}, **NO_ROWS}),
+        (ssl.SSLCertVerificationError(), {"rows": 0, "errors": [], "calls": 1, "unmapped": {}, "skipped": "host unreachable", **NO_ROWS, **FAILED}),
+        ("refused", {"rows": 0, "errors": ["URLError: <urlopen error refused>"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED}),
     ],
 )
 def test_host_failure_recorded_other_brokers_write(monkeypatch, tmp_path, token, reason, entry):
@@ -99,6 +108,33 @@ def test_host_failure_recorded_other_brokers_write(monkeypatch, tmp_path, token,
     assert brokers["lasair"] == entry
     assert brokers["alerce"]["rows"] == len(ALERCE)
     assert seen == [("https://api.lasair.lsst.ac.uk/api/query/", "Token test-token", ingest.TIMEOUT)]
+
+
+@pytest.mark.parametrize("value", ["", "test-token"])
+def test_skipped_or_failed_pull_carries_last_run_forward(monkeypatch, tmp_path, value):
+    def urlopen(req, timeout):
+        raise URLError("refused")
+
+    monkeypatch.setenv("LASAIR_LSST_TOKEN", value)
+    monkeypatch.setattr(lasair, "urlopen", urlopen)
+    entry = run(tmp_path, lasair.fetch, 61340.5)["lasair"]
+    assert (entry["last_run"], entry["empty"]) == (61340.5, "error")
+
+
+def test_empty_success_records_no_rows_in_window(tmp_path, token):
+    empty = run(tmp_path / "empty", lambda *args: [], exits=False)["lasair"]
+    assert (empty["rows"], empty["empty"], empty["last_run"]) == (0, "no_rows_in_window", lasair.mjd(AT))
+    full = run(tmp_path / "full", replay([]), exits=False)
+    assert full["lasair"]["rows"] > 0
+    assert "empty" not in full["lasair"]
+    assert full["lasair"]["last_run"] == lasair.mjd(AT)
+    assert not {"last_run", "empty"} & full["alerce"].keys()
+
+
+def test_window_starts_at_stored_last_run(tmp_path, token):
+    calls = []
+    run(tmp_path, replay(calls), 61340.5, exits=False)
+    assert calls[0][1]["conditions"].endswith(" AND lastDiaSourceMjdTai > 61340.5")
 
 
 @pytest.mark.live
