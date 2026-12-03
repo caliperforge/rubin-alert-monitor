@@ -19,7 +19,6 @@ NONE = 15
 RS = 4100                                      # dx/dy units per degree of tangent-plane offset
 MJD0 = 60827                                   # 2025-06-01, day 0 of td
 AGEBINS = [0, 7, 15, 30, 60, 100, 150, 200, 300, 400]
-NAMES = ["150+01", "EDFS", "ELAIS-S1", "ECDFS"]   # order of alert_monitor/fields.json
 
 
 def unproject(xi: float, eta: float, ra0: float, dec0: float) -> tuple[float, float]:
@@ -78,12 +77,12 @@ def main(out: Path) -> None:
     meta = {
         "date": pts["date"], "t0": "2025-06-01", "tmin": tmin, "tmax": tmax, "count": n, "old_sn": old,
         "record": 36, "rs": RS, "labels": LAB,
-        "fields": [{"name": NAMES[i], "ra": f["ra"], "dec": f["dec"]} for i, f in enumerate(fields)],
+        "fields": [{"name": f["name"], "ra": f["ra"], "dec": f["dec"]} for f in fields],
         "agebins": AGEBINS, "age": {str(b): dict(c) for b, c in age.items()},
         "pair": [[a, b, v] for (a, b), v in pair.items()],
         "hosts": {"source": hosts.get("source", ""), "matched": sum(v for k, v in kinds.items() if k), "point": kinds[1],
                   "photo": kinds[2], "spec": kinds[3]},
-        "sn_on_point": [{"field": NAMES[f], "sn": sn_field[f], "on_point": sn_point[f]} for f in range(len(fields))],
+        "sn_on_point": [{"field": fields[f]["name"], "sn": sn_field[f], "on_point": sn_point[f]} for f in range(len(fields))],
         "zhist": {k: [c[b] for b in range(20)] for k, c in zhist.items()},
         "exact_positions": len(exact),
     }
