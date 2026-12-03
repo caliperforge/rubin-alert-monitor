@@ -87,19 +87,57 @@ def test_records_pass_lastmjd_range_from_since(monkeypatch):
     assert [c.get("lastmjd") for c in calls] == [[61350.5, pytest.approx(61351.25 + 37 / 86400)], None, None, None]
 
 
-@pytest.mark.parametrize("short", [0, 1])
-def test_fetch_stops_on_short_page(monkeypatch, short):
+def test_fetch_reaches_watermark_past_fifty_pages(monkeypatch):
     pages = []
 
     class Client:
         def query_objects(self, **kwargs):
             pages.append(kwargs["page"])
-            return [{"page": kwargs["page"]}] * (kwargs["page_size"] if kwargs["page"] < 3 else short)
+            return [{"lastmjd": 61400.0 - kwargs["page"] / 1000}] if kwargs["page"] <= 120 else []
 
     monkeypatch.setattr(alerce, "Alerce", Client)
-    got = alerce.fetch_field(CONFIG["fields"][0], CONFIG)
+    got = alerce.fetch_field(CONFIG["fields"][0], {**FIELD0, "n": 1, "lastmjd": [61350.0, 61400.0]})
+    assert pages == list(range(1, 122))
+    assert alerce.paging([got], {**FIELD0, "n": 1, "since": {"150.66,0.85": 61350.0}}, False) == {
+        "pages": {"150.66,0.85": 121},
+        "truncated": False,
+        "lastmjd": {"150.66,0.85": 61400.0 - 1 / 1000},
+    }
+
+
+def test_fetch_stops_at_ceiling_and_records_gap(monkeypatch):
+    pages = []
+
+    class Client:
+        def query_objects(self, **kwargs):
+            pages.append(kwargs["page"])
+            return [{"lastmjd": 61400.0 - kwargs["page"] / 1000}]
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    got = alerce.fetch_field(CONFIG["fields"][0], {**FIELD0, "n": 1, "lastmjd": [61350.0, 61400.0]})
+    assert pages == list(range(1, 401))
+    assert alerce.paging([got], {**FIELD0, "n": 1, "since": {"150.66,0.85": 61350.0}}, False) == {
+        "pages": {"150.66,0.85": 400},
+        "truncated": True,
+        "lastmjd": {"150.66,0.85": 61350.0},
+        "gap": {"150.66,0.85": [61350.0, 61400.0 - 400 / 1000]},
+    }
+
+
+@pytest.mark.parametrize("window", [{}, {"lastmjd": [61350.0, 61400.0]}])
+@pytest.mark.parametrize("short", [0, 1])
+def test_fetch_stops_on_short_page(monkeypatch, short, window):
+    pages = []
+
+    class Client:
+        def query_objects(self, **kwargs):
+            pages.append(kwargs["page"])
+            return [{"page": kwargs["page"], "lastmjd": 61400.0}] * (kwargs["page_size"] if kwargs["page"] < 3 else short)
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    got = alerce.fetch_field(CONFIG["fields"][0], {**CONFIG, **window})
     assert pages == [1, 2, 3]
-    assert got == [{"page": 1}] * CONFIG["n"] + [{"page": 2}] * CONFIG["n"] + [{"page": 3}] * short
+    assert [row["page"] for row in got] == [1] * CONFIG["n"] + [2] * CONFIG["n"] + [3] * short
 
 
 def test_fetch_stops_at_page_cap(monkeypatch):
@@ -153,21 +191,23 @@ def test_backfill_reads_gap_oldest_first(monkeypatch):
 
 def test_paging_newest_lastmjd_per_field():
     config = {**CONFIG, "fields": CONFIG["fields"][:3], "n": 1, "since": {"150.66,0.85": 61000.0, "61.96,-48.71": 61003.0}}
-    capped = [{"lastmjd": 61000.0 + i / 100} for i in range(50)]
+    capped = [{"lastmjd": 61000.0 + i / 1000} for i in range(400)]
     got = alerce.paging([capped, [{"lastmjd": 61002.0}], []], config, False)
-    assert got["pages"] == {"150.66,0.85": 50, "61.96,-48.71": 1, "9.45,-44.0": 1}
+    assert got["pages"] == {"150.66,0.85": 400, "61.96,-48.71": 1, "9.45,-44.0": 1}
     assert got["truncated"] is True
-    assert got["lastmjd"] == {"150.66,0.85": 61000.49, "61.96,-48.71": 61003.0, "9.45,-44.0": None}
+    assert got["lastmjd"] == {"150.66,0.85": 61000.0 + 399 / 1000, "61.96,-48.71": 61003.0, "9.45,-44.0": None}
     assert "gap" not in got
 
 
 def test_paging_cap_records_gap_and_keeps_watermark():
     config = {**CONFIG, "fields": CONFIG["fields"][:2], "n": 1, "since": {"150.66,0.85": 60999.5}}
-    capped = [{"lastmjd": 61000.0 + i / 100} for i in range(50)]
-    got = alerce.paging([capped, capped], config, False)
+    capped = [{"lastmjd": 61000.0 + i / 100} for i in range(400)]
+    got = alerce.paging([capped, capped[:50]], config, False)
+    assert got["pages"] == {"150.66,0.85": 400, "61.96,-48.71": 50}
     assert got["truncated"] is True
     assert got["gap"] == {"150.66,0.85": [60999.5, 61000.0]}
     assert got["lastmjd"] == {"150.66,0.85": 60999.5, "61.96,-48.71": 61000.49}
+    assert alerce.paging([capped[:1], capped[:50]], config, False)["truncated"] is True
 
 
 def test_paging_failed_keeps_since():

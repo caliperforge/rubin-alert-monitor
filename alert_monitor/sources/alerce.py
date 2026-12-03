@@ -6,12 +6,13 @@ from astropy.time import Time
 from alert_monitor import record
 
 PAGES = 50
+CEILING = 400
 
 
 def fetch_field(field: dict, config: dict) -> list[dict]:
     client, rows, backfill = Alerce(), [], config.get("backfill")
     window = {"lastmjd": config["lastmjd"]} if "lastmjd" in config else {}
-    for page in count(1) if backfill else range(1, PAGES + 1):
+    for page in count(1) if backfill else range(1, (CEILING if window else PAGES) + 1):
         got = client.query_objects(
             survey="lsst",
             format="json",
@@ -40,21 +41,21 @@ def _pages(rows: list[dict], n: int, start: float | None) -> int:
 def paging(results: list[list[dict]], config: dict, failed: bool) -> dict:
     n, backfill, since = config["n"], config.get("backfill"), config["since"] or {}
     keys = [f"{f['ra']},{f['dec']}" for f in config["fields"]]
-    sizes = [len(rows) for rows in results]
+    caps = {k: CEILING if since.get(k) is not None else PAGES for k in keys}
     lastmjd, gap = {k: since.get(k) for k in keys}, {}
     if not failed:
         for k, rows in zip(keys, results, strict=True):
             mjds = [row["lastmjd"] for row in rows]
-            if not backfill and len(rows) == PAGES * n and since.get(k) is not None and min(mjds) > since[k]:
+            if not backfill and len(rows) == CEILING * n and since.get(k) is not None and min(mjds) > since[k]:
                 gap[k] = [since[k], min(mjds)]
             else:
                 lastmjd[k] = max((m for m in [lastmjd[k], *mjds] if m is not None), default=None)
     return {
         "pages": {
-            k: _pages(rows, n, None) if backfill else min(_pages(rows, n, since.get(k)), PAGES)
+            k: _pages(rows, n, None) if backfill else min(_pages(rows, n, since.get(k)), caps[k])
             for k, rows in zip(keys, results, strict=False)
         },
-        "truncated": not backfill and PAGES * n in sizes,
+        "truncated": not backfill and any(len(rows) == caps[k] * n for k, rows in zip(keys, results, strict=False)),
         "lastmjd": lastmjd,
         **({"gap": gap} if gap else {}),
     }
