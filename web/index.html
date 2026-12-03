@@ -713,7 +713,7 @@ function axisLabels(){
   host.innerHTML=ticks.map(([z,txt,hot,rad])=>{ rad=rad??1.1; v.set(Math.cos(t)*rad,Math.sin(t)*rad,z).project(c); return `<span class="${hot?'hot':''}" style="left:${(v.x+1)/2*w}px;top:${(1-v.y)/2*h}px">${txt}</span>`; }).join('');
 }
 function flatAxes(host){
-  if(!three) return; const c=three.ortho, w=three.cv.clientWidth, h=three.cv.clientHeight, v=new THREE.Vector3(), f=M.fields[st.field], out=[];
+  if(!three||!M.fields[st.field]) return; const c=three.ortho, w=three.cv.clientWidth, h=three.cv.clientHeight, v=new THREE.Vector3(), f=M.fields[st.field], out=[];
   const at=(x,y)=>{ v.set(x,y,0).project(c); return [(v.x+1)/2*w,(1-v.y)/2*h]; };
   for(let k=-1;k<=1.001;k+=0.5){ const [ra]=tanRaDec(k,0,f), [x,y]=at(-k,-1.12); out.push(`<span style="left:${x-24}px;top:${y}px">${ra.toFixed(2)}°</span>`);
     const [,dec]=tanRaDec(0,k,f), [x2,y2]=at(1.12,k); out.push(`<span style="left:${x2}px;top:${y2}px">${dec>0?'+':''}${dec.toFixed(2)}°</span>`); }
