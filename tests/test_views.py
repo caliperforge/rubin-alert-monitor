@@ -35,6 +35,7 @@ def test_tiles_show_failing_broker_with_error(tmp_path):
     assert list(tiles) == ["fink", "alerce", "lasair"]
     assert tiles["lasair"] == {
         "rows": 0, "new_ids": 0, "stale": False, "truncated": False, "errors": ["HTTPError: HTTP Error 401: Unauthorized"],
+        "status": "error",
     }
     assert tiles["alerce"]["truncated"] is True
     assert tiles["fink"]["truncated"] is False

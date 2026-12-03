@@ -1,6 +1,7 @@
 import gzip
 import json
 from collections import Counter
+from contextlib import nullcontext
 from datetime import date, datetime
 from pathlib import Path
 from urllib.error import HTTPError
@@ -72,8 +73,9 @@ def test_fink_records_validate(valid):
 
 def test_failing_broker_recorded_other_writes(tmp_path):
     out = tmp_path / "objects"
-    path = ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=timeout))
-    lines = gzip.decompress(path.read_bytes()).decode().splitlines()
+    with pytest.raises(SystemExit, match="^1$"):
+        ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=timeout))
+    lines = gzip.decompress((out / "2026-11-07.jsonl.gz").read_bytes()).decode().splitlines()
     assert [json.loads(line) for line in lines] == merge.merge(list(fink.records(CONFIG, AT, fetch=fink_replay)))
     assert header(out)["brokers"]["alerce"] == {
         "rows": 0,
@@ -88,6 +90,7 @@ def test_failing_broker_recorded_other_writes(tmp_path):
         "stale": False,
         "behind_days": None,
         "behind": False,
+        "status": "error",
     }
 
 
@@ -125,6 +128,7 @@ def test_header_per_broker(tmp_path):
                 "stale": False,
                 "behind_days": days_behind(max(r["t_last"] for r in fink_got)),
                 "behind": True,
+                "status": "ok",
             },
             "alerce": {
                 "rows": len(ALERCE),
@@ -141,6 +145,7 @@ def test_header_per_broker(tmp_path):
                 "stale": False,
                 "behind_days": days_behind(max(r["t_last"] for r in alerce_got)),
                 "behind": True,
+                "status": "ok",
             },
         },
     }
@@ -221,7 +226,8 @@ def test_errors_without_rows_named_failing(tmp_path, capsys, alerce_fetch, why):
         return fink_replay(field, config)
 
     out = tmp_path / "objects"
-    ingest_all.run(CONFIG, AT, out, sources(fink_fetch=flaky, alerce_fetch=alerce_fetch))
+    with pytest.raises(SystemExit, match="^1$"):
+        ingest_all.run(CONFIG, AT, out, sources(fink_fetch=flaky, alerce_fetch=alerce_fetch))
     f = header(out)["brokers"]["fink"]
     assert f["errors"] == ["TimeoutError: timed out"]
     assert capsys.readouterr().out == (
@@ -229,13 +235,34 @@ def test_errors_without_rows_named_failing(tmp_path, capsys, alerce_fetch, why):
     )
 
 
-@pytest.mark.parametrize(("stale", "alerce_fetch"), [([False, True], alerce_replay), ([True, True], timeout)])
-def test_stale_two_days_or_nothing_moved_not_named(tmp_path, capsys, stale, alerce_fetch):
+@pytest.mark.parametrize(
+    ("stale", "alerce_fetch", "exits"),
+    [([False, True], alerce_replay, nullcontext()), ([True, True], timeout, pytest.raises(SystemExit, match="^1$"))],
+)
+def test_stale_two_days_or_nothing_moved_not_named(tmp_path, capsys, stale, alerce_fetch, exits):
     out = tmp_path / "objects"
     stale_days(out, stale)
-    ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce_fetch))
+    with exits:
+        ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce_fetch))
     assert header(out)["brokers"]["fink"]["stale"] is True
     assert "stale 3 days" not in capsys.readouterr().out
+
+
+def test_no_broker_new_is_quiet(tmp_path):
+    out = tmp_path / "objects"
+    write_day(out, "2026-11-06", {}, records() + list(alerce.records(CONFIG, AT, fetch=alerce_replay)))
+    assert ingest_all.run(CONFIG, AT, out, sources()) == out / "2026-11-07.jsonl.gz"
+    assert {b: e["status"] for b, e in header(out)["brokers"].items()} == {"fink": "quiet", "alerce": "quiet"}
+
+
+def test_zero_new_while_another_moves_is_suspect_and_red_the_second_day(tmp_path):
+    out = tmp_path / "objects"
+    write_day(out, "2026-11-06", {}, records())
+    ingest_all.run(CONFIG, AT, out, sources())
+    assert {b: e["status"] for b, e in header(out)["brokers"].items()} == {"fink": "suspect", "alerce": "ok"}
+    write_day(out, "2026-11-06", {"fink": {"status": "suspect"}}, records())
+    with pytest.raises(SystemExit, match="^1$"):
+        ingest_all.run(CONFIG, AT, out, sources())
 
 
 def test_since_read_from_previous_day_header(tmp_path):

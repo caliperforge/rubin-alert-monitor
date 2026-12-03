@@ -15,9 +15,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv run python -m alert_monitor.ingest
-      - run: uv run python -m alert_monitor.ingest_all
+      - id: ingest_all
+        run: uv run python -m alert_monitor.ingest_all
         env:
           LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+        continue-on-error: true
       - run: uv run python -m alert_monitor.tns
       - run: uv run python -m alert_monitor.truth
       - run: uv run python -m alert_monitor.checks.labels
@@ -33,3 +35,5 @@ jobs:
           git add data/snapshots data/objects results data/views.json data/points.json data/hosts.json data/tns data/truth.json
           git diff --cached --quiet || git commit -m "daily: $(date -u +%F)"
           git push
+      - if: steps.ingest_all.outcome == 'failure'
+        run: exit 1
