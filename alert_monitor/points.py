@@ -39,6 +39,7 @@ def build(objects: Path = OBJECTS, config: dict | None = None) -> dict:
     return {
         "date": days[-1].name.removesuffix(".jsonl.gz"),
         "labels": labels,
+        "fields": config["fields"],
         "field": [p[0] for _, p in rows],
         "dx": [round(p[1], 3) for _, p in rows],
         "dy": [round(p[2], 3) for _, p in rows],

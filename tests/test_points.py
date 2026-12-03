@@ -28,14 +28,14 @@ def build(tmp_path, records=FIX) -> dict:
 
 
 def rows(p: dict) -> dict:
-    columns = [k for k in p if k not in ("date", "labels")]
+    columns = [k for k in p if k not in ("date", "labels", "fields")]
     return {i: dict(zip(columns, row)) for i, row in zip(p["id"], zip(*(p[k] for k in columns)))}
 
 
 def test_one_row_per_in_field_record(tmp_path):
     p = build(tmp_path)
     assert p["date"] == "2026-11-27"
-    columns = [k for k in p if k not in ("date", "labels")]
+    columns = [k for k in p if k not in ("date", "labels", "fields")]
     assert columns == ["field", "dx", "dy", "first", "days", "n", "fink", "alerce", "score", "id"]
     assert {len(p[k]) for k in columns} == {5}
     assert p["id"] == [r["id"] for r in FIX if r["id"] != "169298433216610307"]
@@ -43,6 +43,12 @@ def test_one_row_per_in_field_record(tmp_path):
     assert p["first"][:2] == [61345.0, 61314.5]
     assert p["days"] == [26, 56, 17, 2, 0]
     assert p["n"] == [12, 40, 5, 2, 1]
+
+
+def test_fields_follow_fields_json(tmp_path):
+    p = build(tmp_path)
+    assert list(p)[:3] == ["date", "labels", "fields"]
+    assert p["fields"] == ingest.load_config()["fields"]
 
 
 def test_offsets_from_field_centre(tmp_path):

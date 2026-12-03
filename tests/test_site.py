@@ -89,7 +89,11 @@ def test_switcher_counts_match_rows_per_field(browser, site):
     buttons = page.locator("[data-field]").all()
     assert [b.get_attribute("data-field") for b in buttons] == ["1", "0", "3", "2"]
     for button, field in zip(buttons, [1, 0, 3, 2]):
-        assert button.locator(".count").inner_text() == str(POINTS["field"].count(field))
+        count = button.locator(".count").inner_text()
+        assert count == str(POINTS["field"].count(field))
+        assert button.inner_text().removesuffix(count).startswith(POINTS["fields"][field]["name"])
+    assert page.text_content("#name") == POINTS["fields"][1]["name"]
+    assert page.text_content("#centre") == "RA 61.96°, Dec −48.71°"
     page.close()
 
 
@@ -142,6 +146,17 @@ def test_clicked_point_pins_card(browser, site):
 @pytest.mark.parametrize(("width", "scheme"), LOOKS)
 def test_failed_data_fetch_is_an_error(browser, site, width, scheme):
     page, errors = visit(browser, width, scheme, points=lambda route: route.fulfill(status=404))
+    with page.expect_event("pageerror"):
+        page.goto(site)
+    assert errors
+    assert page.text_content("#date") == ""
+    page.close()
+
+
+def test_points_without_fields_is_an_error(browser, site, tmp_path):
+    path = tmp_path / "points.json"
+    path.write_text(json.dumps({k: v for k, v in POINTS.items() if k != "fields"}))
+    page, errors = visit(browser, 1280, "light", points=lambda route: route.fulfill(path=path))
     with page.expect_event("pageerror"):
         page.goto(site)
     assert errors

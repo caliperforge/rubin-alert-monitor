@@ -1,11 +1,4 @@
 const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
-// Order and centres follow alert_monitor/fields.json.
-const FIELDS = [
-  { name: "COSMOS", ra: 150.66, dec: 0.85 },
-  { name: "EDFS", ra: 61.96, dec: -48.71 },
-  { name: "ELAIS-S1", ra: 9.45, dec: -44.0 },
-  { name: "ECDFS", ra: 53.1, dec: -28.1 },
-];
 const SWITCHER = [1, 0, 3, 2];
 const NAMES = {
   sn: "Supernova",
@@ -38,6 +31,7 @@ async function load(name) {
 }
 
 const [views, points] = await Promise.all([load("views"), load("points")]);
+const FIELDS = points.fields;
 const fink = points.fink.map((f) => (f === null || points.labels[f] === "unknown" ? "unlabelled" : points.labels[f]));
 const lo = Math.min(...points.first);
 const hi = Math.max(...points.first);

@@ -69,10 +69,10 @@ The table at the end of `results/label_sanity.md` compares each of today's share
 `alert_monitor/points.py` reads the newest `data/objects/<YYYY-MM-DD>.jsonl.gz` and writes `data/points.json`, one row per object within a field's radius, as compact columnar JSON:
 
 ```
-{"date": "<YYYY-MM-DD>", "labels": [...], "field": [...], "dx": [...], "dy": [...], "first": [...], "days": [...], "n": [...], "fink": [...], "alerce": [...], "score": [...], "id": [...]}
+{"date": "<YYYY-MM-DD>", "labels": [...], "fields": [{"name", "ra", "dec"}], "field": [...], "dx": [...], "dy": [...], "first": [...], "days": [...], "n": [...], "fink": [...], "alerce": [...], "score": [...], "id": [...]}
 ```
 
-`field` is the position in `alert_monitor/fields.json` of the first field whose radius holds the object. `dx` and `dy` are the gnomonic offsets from that field's centre in degrees, rounded to 3 places, with `dx` positive toward increasing `ra`. `first` is `t_first` as MJD TAI, rounded to 2 places, `days` is whole days watched and `n` is `n_obs`. `fink` and `alerce` index into `labels`, the sorted normalised labels those two brokers gave, or are `null` when the broker gave none. `score` is Fink's score rounded to 2 places, or `null`. `id` is the record's id, kept as a string. `tests/test_points.py` holds the file to at most 24 gzipped bytes per row.
+`fields` is each field's `name`, `ra` and `dec` from `alert_monitor/fields.json`, in its order. `field` is the position in `alert_monitor/fields.json` of the first field whose radius holds the object. `dx` and `dy` are the gnomonic offsets from that field's centre in degrees, rounded to 3 places, with `dx` positive toward increasing `ra`. `first` is `t_first` as MJD TAI, rounded to 2 places, `days` is whole days watched and `n` is `n_obs`. `fink` and `alerce` index into `labels`, the sorted normalised labels those two brokers gave, or are `null` when the broker gave none. `score` is Fink's score rounded to 2 places, or `null`. `id` is the record's id, kept as a string. `tests/test_points.py` holds the file to at most 24 gzipped bytes per row.
 
 ## Daily run
 
