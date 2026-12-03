@@ -1,0 +1,67 @@
+import io
+import zipfile
+from datetime import date
+from email.message import Message
+from pathlib import Path
+from urllib.error import HTTPError
+
+import pytest
+
+from alert_monitor import ingest, tns
+
+ROOT = Path(__file__).parents[1]
+DELTA = (ROOT / "tests" / "fixtures" / "tns_delta.csv").read_text()
+URL = "https://www.wis-tns.org/sites/default/files/tns_public_objects/"
+MARKER = 'tns_marker{"tns_id":0,"type":"guest","name":"caliperforge rubin-alert-monitor"}'
+HEADER = "name,ra,dec,type,redshift,discoverydate,lastmodified"
+KEPT = "2025aaa,10.0,-5.0,SN II,0.02,2025-01-01 00:00:00.000,2025-02-01 00:00:00"
+ABC = "2026abc,150.1187,2.2054,SN Ia,0.051,2026-11-30 05:00:00.000,2026-12-02 10:00:00"
+XYZ = "2026xyz,53.1203,-28.0941,,,2026-12-01 07:12:00.000,2026-12-01 09:00:00"
+SEED = f"{HEADER}\n{KEPT}\n2026abc,150.1,2.2,,,2026-11-30 05:00:00.000,2026-11-30 06:00:00\n".encode()
+
+
+def zipped(text: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("tns_public_objects.csv", text)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def seen(monkeypatch):
+    calls = []
+
+    def urlopen(req, timeout):
+        calls.append((req.full_url, req.get_header("User-agent"), timeout))
+        return io.BytesIO(zipped(DELTA))
+
+    monkeypatch.setattr(tns, "urlopen", urlopen)
+    return calls
+
+
+def test_full_list_when_missing(tmp_path, seen):
+    out = tmp_path / "tns" / "objects.csv"
+    tns.update(out)
+    assert seen == [(URL + "tns_public_objects.csv.zip", MARKER, ingest.TIMEOUT)]
+    assert out.read_text().splitlines() == [HEADER, ABC, XYZ]
+
+
+def test_delta_replaces_one_row_and_adds_one(tmp_path, seen):
+    out = tmp_path / "objects.csv"
+    out.write_bytes(SEED)
+    tns.update(out, day=date(2026, 12, 2))
+    assert seen == [(URL + "tns_public_objects_20261202.csv.zip", MARKER, ingest.TIMEOUT)]
+    assert out.read_text().splitlines() == [HEADER, KEPT, ABC, XYZ]
+
+
+@pytest.mark.parametrize("code", [403, 404])
+def test_http_error_keeps_file(monkeypatch, tmp_path, capsys, code):
+    def urlopen(req, timeout):
+        raise HTTPError(req.full_url, code, "refused", Message(), None)
+
+    monkeypatch.setattr(tns, "urlopen", urlopen)
+    out = tmp_path / "objects.csv"
+    out.write_bytes(SEED)
+    tns.update(out, day=date(2026, 12, 2))
+    assert out.read_bytes() == SEED
+    assert capsys.readouterr().err == f"tns: {URL}tns_public_objects_20261202.csv.zip HTTP {code}\n"

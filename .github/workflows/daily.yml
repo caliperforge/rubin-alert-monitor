@@ -18,6 +18,7 @@ jobs:
       - run: uv run python -m alert_monitor.ingest_all
         env:
           LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+      - run: uv run python -m alert_monitor.tns
       - run: uv run python -m alert_monitor.checks.labels
       - run: uv run python -m alert_monitor.views
       - run: uv run python -m alert_monitor.points
@@ -28,6 +29,6 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/snapshots data/objects results data/views.json data/points.json data/hosts.json
+          git add data/snapshots data/objects results data/views.json data/points.json data/hosts.json data/tns
           git diff --cached --quiet || git commit -m "daily: $(date -u +%F)"
           git push
