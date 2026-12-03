@@ -273,7 +273,7 @@ def test_backfill_ignores_previous_header(tmp_path):
 
 def test_capped_run_records_gap_in_header(tmp_path):
     def full(field, config):
-        return [{**ALERCE[0], "oid": f"cap{i}", "lastmjd": 61351.0 + i / 100} for i in range(50)] if field == FIELDS[0] else []
+        return [{**ALERCE[0], "oid": f"cap{i}", "lastmjd": 61351.0 + i / 100} for i in range(400)] if field == FIELDS[0] else []
 
     out = tmp_path / "objects"
     previous_headers(out)
