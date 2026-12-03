@@ -26,7 +26,7 @@ jobs:
       - run: uv run python -m alert_monitor.checks.labels
       - run: uv run python -m alert_monitor.views
       - run: uv run python -m alert_monitor.points
-      - run: uv run python -m alert_monitor.hosts --fields-cache ${{ runner.temp }}/hosts --cache-release hosts-cache-v1
+      - run: uv run python -m alert_monitor.hosts --fields-cache ${{ runner.temp }}/hosts --cache-release hosts-cache-v2
         env:
           GH_TOKEN: ${{ github.token }}
         continue-on-error: true

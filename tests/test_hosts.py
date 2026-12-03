@@ -179,3 +179,24 @@ def test_failed_download_stops_in_one_line_and_leaves_hosts_json(tmp_path, monke
         hosts.main(["--fields-cache", str(tmp_path / "empty"), "--cache-release", "hosts-cache-v1"])
     assert str(stop.value) == "hosts: gh release download hosts-cache-v1 failed"
     assert hosts.OUT.read_bytes() == before
+
+
+def built(monkeypatch, tmp_path) -> list:
+    calls = []
+    monkeypatch.setattr(hosts, "catalogue", lambda *a: calls.append(a))
+    monkeypatch.chdir(tmp_path)
+    return calls
+
+
+def test_build_writes_one_field_without_reading_points(tmp_path, monkeypatch):
+    calls = built(monkeypatch, tmp_path)
+    hosts.main(["--fields-cache", str(tmp_path / "hosts"), "--build", "6"])
+    assert calls == [(FIELDS[6], 1.0, tmp_path / "hosts")]
+
+
+def test_build_out_of_range_is_refused(tmp_path, monkeypatch):
+    calls = built(monkeypatch, tmp_path)
+    with pytest.raises(SystemExit) as stop:
+        hosts.main(["--fields-cache", str(tmp_path / "hosts"), "--build", "7"])
+    assert stop.value.code == 2
+    assert calls == []

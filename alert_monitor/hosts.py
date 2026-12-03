@@ -195,12 +195,16 @@ def write(hosts: dict, out: Path = OUT) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    config = ingest.load_config()
     parser = argparse.ArgumentParser()
     parser.add_argument("--fields-cache", type=Path, required=True)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--cache-release")
+    parser.add_argument("--build", type=int, choices=range(len(config["fields"])))
     args = parser.parse_args(argv)
-    config = ingest.load_config()
+    if args.build is not None:
+        catalogue(config["fields"][args.build], config["radius"] / 3600, args.fields_cache)
+        return
     if args.cache_release:
         restore(args.fields_cache, args.cache_release, config["fields"])
     points = json.loads(POINTS.read_text())

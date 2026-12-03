@@ -1,0 +1,31 @@
+name: hosts-cache
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TAG: hosts-cache-v2
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release view "$TAG" --repo ${{ github.repository }} || gh release create "$TAG" --repo ${{ github.repository }} --title "$TAG" --notes "DESI Legacy Surveys DR10.1 south host catalogues, one parquet per field in alert_monitor/fields.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  build:
+    needs: release
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        field: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run python -m alert_monitor.hosts --fields-cache ${{ runner.temp }}/hosts --build ${{ matrix.field }}
+      - run: gh release upload "$TAG" ${{ runner.temp }}/hosts/*.parquet --clobber --repo ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
