@@ -1,0 +1,65 @@
+import csv
+import gzip
+import json
+from collections import Counter
+from math import inf
+from pathlib import Path
+
+from alert_monitor import labels, tns, truth
+
+TRUTH = truth.OUT
+OUT = Path("data/scores.json")
+BUCKETS = (("0-7", 0, 7), ("8-30", 8, 30), ("31-100", 31, 100), ("101-200", 101, 200), (">200", 201, inf))
+
+
+def _bucket(days_watched: float) -> str:
+    days = int(days_watched)
+    return next(name for name, lo, hi in BUCKETS if lo <= days <= hi)
+
+
+def _tns_date(tns_csv: Path) -> str | None:
+    if not tns_csv.exists():
+        return None
+    with tns_csv.open(newline="") as f:
+        return max(row["lastmodified"][:10] for row in csv.DictReader(f))
+
+
+def _shares(c: Counter) -> dict:
+    n = c["n"]
+    return {"n": n, "right": c["right"] / n if n else None, "unknown": c["unknown"] / n if n else None}
+
+
+def build(truth_json: Path = TRUTH, objects: Path = truth.OBJECTS, tns_csv: Path = tns.OUT) -> dict:
+    days = sorted(objects.glob("*.jsonl.gz"))
+    if not days:
+        raise FileNotFoundError(f"no *.jsonl.gz in {objects}")
+    records = {r["id"]: r for r in map(json.loads, gzip.decompress(days[-1].read_bytes()).decode().splitlines())}
+    tally = {broker: {name: Counter() for name, _, _ in BUCKETS} for broker in labels.TABLE if broker != "tns"}
+    left_out = Counter()
+    for row in json.loads(truth_json.read_text()):
+        if row["type"] == "none":
+            continue
+        if (cls := labels.normalise("tns", row["type"])) == "unknown":
+            left_out[row["type"]] += 1
+            continue
+        record = records[row["id"]]
+        latest = {}
+        for label in sorted(record["labels"], key=lambda label: label["at"]):
+            latest[label["broker"]] = label["label"]
+        for broker, label in latest.items():
+            c = tally[broker][_bucket(record["days_watched"])]
+            c.update(n=1, right=label == cls, unknown=label == "unknown")
+    return {
+        "date": days[-1].name.removesuffix(".jsonl.gz"),
+        "tns_date": _tns_date(tns_csv),
+        "left_out": dict(left_out),
+        "brokers": {broker: {name: _shares(c) for name, c in buckets.items()} for broker, buckets in tally.items()},
+    }
+
+
+def write(scores: dict, out: Path = OUT) -> None:
+    out.write_text(json.dumps(scores, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    write(build())

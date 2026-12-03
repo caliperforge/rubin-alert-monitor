@@ -10,6 +10,13 @@ PARENT = {
         "SN": "sn", "Possible Supernova": "sn", "NT": "nuclear", "Nuclear Transient": "nuclear", "AGN": "agn",
         "Active Galaxy": "agn", "VS": "variable", "CV": "variable", "BS": "variable", "ORPHAN": "unknown", "UNCLEAR": "unknown",
     },
+    "tns": {
+        "SN": "sn", "SN Ia": "sn", "SN Ia-91T-like": "sn", "SN Ia-91bg-like": "sn", "SN Ia-CSM": "sn", "SN Ia-pec": "sn",
+        "SN Iax[02cx-like]": "sn", "SN Ib": "sn", "SN Ib-pec": "sn", "SN Ibn": "sn", "SN Ib/c": "sn", "SN Ic": "sn", "SN Ic-BL": "sn",
+        "SN Ic-pec": "sn", "SN Icn": "sn", "SN II": "sn", "SN II-pec": "sn", "SN IIb": "sn", "SN IIL": "sn", "SN IIn": "sn",
+        "SN IIP": "sn", "SLSN-I": "sn", "SLSN-II": "sn", "SLSN-R": "sn", "AGN": "agn", "QSO": "agn",
+        "CV": "variable", "Nova": "variable", "Varstar": "variable", "M dwarf": "variable", "LBV": "variable",
+    },
 }
 
 
