@@ -52,6 +52,7 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
         "calls": calls,
         "unmapped": labels.unmapped(got).get(broker, {}),
         **(alerce.paging(results, config, bool(errors)) if broker == "alerce" else {}),
+        **(lasair.watermark(len(got), config, bool(errors or skipped), at) if broker == "lasair" else {}),
         **skipped,
     }
     return got, entry
@@ -109,7 +110,13 @@ def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOU
     if previous:
         day = gzip.decompress((out_dir / f"{previous[-1].name[:10]}.jsonl.gz").read_bytes()).decode()
         seen = {json.loads(line)["id"] for line in day.splitlines()}
-    config = {**config, "since": since, "backfill": backfill, "gap": last.get("gap")}
+    config = {
+        **config,
+        "since": since,
+        "backfill": backfill,
+        "gap": last.get("gap"),
+        "last_run": headers[-1].get("lasair", {}).get("last_run") if headers else None,
+    }
     got, brokers = [], {}
     for broker, (records, fetch) in sources.items():
         rows, brokers[broker] = _broker(broker, records, fetch, config, at)

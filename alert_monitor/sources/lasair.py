@@ -33,6 +33,17 @@ def budget(config: dict) -> int:
     return len(config["fields"]) * (1 + ceil(config["n"] / 10))
 
 
+def mjd(at: str) -> float:
+    return Time(at[:19], format="isot", scale="utc").tai.mjd  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def watermark(rows: int, config: dict, failed: bool, at: str) -> dict:
+    return {
+        "last_run": config.get("last_run") if failed else mjd(at),
+        **({"empty": "error" if failed else "no_rows_in_window"} if rows == 0 else {}),
+    }
+
+
 def records(config: dict, at: str, fetch=fetch):
     if (calls := budget(config)) >= 90:
         raise ValueError(f"budget is {calls} calls, refused at 90 or more")
@@ -40,7 +51,7 @@ def records(config: dict, at: str, fetch=fetch):
     if not token:
         raise Skipped("no token")
     r = config["radius"] / 3600
-    since = Time(at[:19], format="isot", scale="utc").tai.mjd - 1  # pyright: ignore[reportAttributeAccessIssue]
+    since = mjd(at) - 7 if config.get("last_run") is None else config["last_run"]
     for field in config["fields"]:
         ra, dec, dra = field["ra"], field["dec"], r / cos(radians(field["dec"]))
         conditions = (
