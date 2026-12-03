@@ -105,7 +105,7 @@ def test_check_hk_counts_per_fink_label():
     assert out["fields"][1]["fink"] == {"sn": {"1": 1, "2": 0, "3": 0, "none": 0}}
     assert out["total"]["fink"] == {"sn": {"1": 2, "2": 0, "3": 1, "none": 0}, "variable": {"1": 0, "2": 1, "3": 0, "none": 1}}
     assert out["fields"][0]["photoz"]["n"] == 2
-    assert out["fields"][2:] == [{"photoz": {"n": 0, "median": None, "outliers": None, "covered": None}, "fink": {}}] * 2
+    assert out["fields"][2:] == [{"photoz": {"n": 0, "median": None, "outliers": None, "covered": None}, "fink": {}}] * 5
 
 
 def test_main_check_leaves_hosts_json(tmp_path, monkeypatch):
@@ -119,7 +119,7 @@ def test_main_check_leaves_hosts_json(tmp_path, monkeypatch):
     (hosts.OBJECTS / "2026-11-28.jsonl.gz").write_bytes(gzip.compress(day.encode()))
     cache = tmp_path / "cache"
     cache.mkdir()
-    CAT.write(cache / "150.66_0.85.parquet", format="parquet")
+    CAT.write(cache / "150.1083_2.2336.parquet", format="parquet")
     hosts.main(["--check", "--fields-cache", str(cache)])
     assert hosts.OUT.read_bytes() == before
     assert json.loads(hosts.CHECK.read_text())["total"] == {
@@ -139,11 +139,19 @@ def recorded(monkeypatch) -> list:
     return calls
 
 
-def test_empty_cache_downloads_the_four_parquets_once(tmp_path, monkeypatch):
+def test_empty_cache_downloads_the_seven_parquets_once(tmp_path, monkeypatch):
     calls = recorded(monkeypatch)
     cache = tmp_path / "hosts"
     hosts.restore(cache, "hosts-cache-v1", FIELDS)
-    names = ["150.66_0.85.parquet", "61.96_-48.71.parquet", "9.45_-44.0.parquet", "53.1_-28.1.parquet"]
+    names = [
+        "150.1083_2.2336.parquet",
+        "58.9_-49.32.parquet",
+        "9.45_-44.025.parquet",
+        "52.9792_-28.1167.parquet",
+        "63.6_-47.6.parquet",
+        "35.575_-4.8167.parquet",
+        "187.4446_8.0006.parquet",
+    ]
     assert [hosts.parquet(f) for f in FIELDS] == names
     assert calls == [["gh", "release", "download", "hosts-cache-v1", "--dir", str(cache),
                       *[a for n in names for a in ("--pattern", n)]]]

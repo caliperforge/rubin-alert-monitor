@@ -46,8 +46,8 @@ def test_fetch_refuses_non_list(monkeypatch):
         {
             "survey": "lsst",
             "format": "json",
-            "ra": 150.66,
-            "dec": 0.85,
+            "ra": 150.1083,
+            "dec": 2.2336,
             "radius": 3600,
             "page_size": 100,
             "page": 1,
@@ -71,7 +71,7 @@ def test_fetch_newest_first_stops_at_watermark(monkeypatch):
     assert [c["page"] for c in calls] == [1, 2, 3]
     assert {c["order_mode"] for c in calls} == {"DESC"}
     assert len(got) == 3 * CONFIG["n"]
-    assert alerce.paging([got], {**FIELD0, "since": {"150.66,0.85": 61350.0}}, False)["pages"] == {"150.66,0.85": 3}
+    assert alerce.paging([got], {**FIELD0, "since": {"150.1083,2.2336": 61350.0}}, False)["pages"] == {"150.1083,2.2336": 3}
 
 
 def test_records_pass_lastmjd_range_from_since(monkeypatch):
@@ -83,8 +83,8 @@ def test_records_pass_lastmjd_range_from_since(monkeypatch):
             return []
 
     monkeypatch.setattr(alerce, "Alerce", Client)
-    assert list(alerce.records({**CONFIG, "since": {"150.66,0.85": 61350.5}}, AT)) == []
-    assert [c.get("lastmjd") for c in calls] == [[61350.5, pytest.approx(61351.25 + 37 / 86400)], None, None, None]
+    assert list(alerce.records({**CONFIG, "since": {"150.1083,2.2336": 61350.5}}, AT)) == []
+    assert [c.get("lastmjd") for c in calls] == [[61350.5, pytest.approx(61351.25 + 37 / 86400)], *[None] * 6]
 
 
 def test_fetch_reaches_watermark_past_fifty_pages(monkeypatch):
@@ -98,10 +98,10 @@ def test_fetch_reaches_watermark_past_fifty_pages(monkeypatch):
     monkeypatch.setattr(alerce, "Alerce", Client)
     got = alerce.fetch_field(CONFIG["fields"][0], {**FIELD0, "n": 1, "lastmjd": [61350.0, 61400.0]})
     assert pages == list(range(1, 122))
-    assert alerce.paging([got], {**FIELD0, "n": 1, "since": {"150.66,0.85": 61350.0}}, False) == {
-        "pages": {"150.66,0.85": 121},
+    assert alerce.paging([got], {**FIELD0, "n": 1, "since": {"150.1083,2.2336": 61350.0}}, False) == {
+        "pages": {"150.1083,2.2336": 121},
         "truncated": False,
-        "lastmjd": {"150.66,0.85": 61400.0 - 1 / 1000},
+        "lastmjd": {"150.1083,2.2336": 61400.0 - 1 / 1000},
     }
 
 
@@ -116,11 +116,11 @@ def test_fetch_stops_at_ceiling_and_records_gap(monkeypatch):
     monkeypatch.setattr(alerce, "Alerce", Client)
     got = alerce.fetch_field(CONFIG["fields"][0], {**FIELD0, "n": 1, "lastmjd": [61350.0, 61400.0]})
     assert pages == list(range(1, 401))
-    assert alerce.paging([got], {**FIELD0, "n": 1, "since": {"150.66,0.85": 61350.0}}, False) == {
-        "pages": {"150.66,0.85": 400},
+    assert alerce.paging([got], {**FIELD0, "n": 1, "since": {"150.1083,2.2336": 61350.0}}, False) == {
+        "pages": {"150.1083,2.2336": 400},
         "truncated": True,
-        "lastmjd": {"150.66,0.85": 61350.0},
-        "gap": {"150.66,0.85": [61350.0, 61400.0 - 400 / 1000]},
+        "lastmjd": {"150.1083,2.2336": 61350.0},
+        "gap": {"150.1083,2.2336": [61350.0, 61400.0 - 400 / 1000]},
     }
 
 
@@ -168,9 +168,9 @@ def test_backfill_pages_past_cap_until_short_page(monkeypatch):
     assert pages == list(range(1, 61))
     assert len(got) == 59 * CONFIG["n"]
     assert alerce.paging([got], config, False) == {
-        "pages": {"150.66,0.85": 60},
+        "pages": {"150.1083,2.2336": 60},
         "truncated": False,
-        "lastmjd": {"150.66,0.85": 61000.0},
+        "lastmjd": {"150.1083,2.2336": 61000.0},
     }
 
 
@@ -183,40 +183,43 @@ def test_backfill_reads_gap_oldest_first(monkeypatch):
             return [{**FIXTURE[0], "lastmjd": 61000.5}] * (kwargs["page_size"] if kwargs["page"] < 60 else 0)
 
     monkeypatch.setattr(alerce, "Alerce", Client)
-    config = {**FIELD0, "since": None, "backfill": True, "gap": {"150.66,0.85": [61000.0, 61001.0]}}
+    config = {**FIELD0, "since": None, "backfill": True, "gap": {"150.1083,2.2336": [61000.0, 61001.0]}}
     assert len(list(alerce.records(config, AT))) == 59 * CONFIG["n"]
     assert [c["page"] for c in calls] == list(range(1, 61))
     assert all(c["lastmjd"] == [61000.0, 61001.0] and c["order_mode"] == "ASC" for c in calls)
 
 
 def test_paging_newest_lastmjd_per_field():
-    config = {**CONFIG, "fields": CONFIG["fields"][:3], "n": 1, "since": {"150.66,0.85": 61000.0, "61.96,-48.71": 61003.0}}
+    config = {**CONFIG, "fields": CONFIG["fields"][:3], "n": 1, "since": {"150.1083,2.2336": 61000.0, "58.9,-49.32": 61003.0}}
     capped = [{"lastmjd": 61000.0 + i / 1000} for i in range(400)]
     got = alerce.paging([capped, [{"lastmjd": 61002.0}], []], config, False)
-    assert got["pages"] == {"150.66,0.85": 400, "61.96,-48.71": 1, "9.45,-44.0": 1}
+    assert got["pages"] == {"150.1083,2.2336": 400, "58.9,-49.32": 1, "9.45,-44.025": 1}
     assert got["truncated"] is True
-    assert got["lastmjd"] == {"150.66,0.85": 61000.0 + 399 / 1000, "61.96,-48.71": 61003.0, "9.45,-44.0": None}
+    assert got["lastmjd"] == {"150.1083,2.2336": 61000.0 + 399 / 1000, "58.9,-49.32": 61003.0, "9.45,-44.025": None}
     assert "gap" not in got
 
 
 def test_paging_cap_records_gap_and_keeps_watermark():
-    config = {**CONFIG, "fields": CONFIG["fields"][:2], "n": 1, "since": {"150.66,0.85": 60999.5}}
+    config = {**CONFIG, "fields": CONFIG["fields"][:2], "n": 1, "since": {"150.1083,2.2336": 60999.5}}
     capped = [{"lastmjd": 61000.0 + i / 100} for i in range(400)]
     got = alerce.paging([capped, capped[:50]], config, False)
-    assert got["pages"] == {"150.66,0.85": 400, "61.96,-48.71": 50}
+    assert got["pages"] == {"150.1083,2.2336": 400, "58.9,-49.32": 50}
     assert got["truncated"] is True
-    assert got["gap"] == {"150.66,0.85": [60999.5, 61000.0]}
-    assert got["lastmjd"] == {"150.66,0.85": 60999.5, "61.96,-48.71": 61000.49}
+    assert got["gap"] == {"150.1083,2.2336": [60999.5, 61000.0]}
+    assert got["lastmjd"] == {"150.1083,2.2336": 60999.5, "58.9,-49.32": 61000.49}
     assert alerce.paging([capped[:1], capped[:50]], config, False)["truncated"] is True
 
 
 def test_paging_failed_keeps_since():
-    config = {**CONFIG, "since": {"150.66,0.85": 61000.0}}
+    config = {**CONFIG, "since": {"150.1083,2.2336": 61000.0}}
     assert alerce.paging([[{"lastmjd": 61002.0}]], config, True)["lastmjd"] == {
-        "150.66,0.85": 61000.0,
-        "61.96,-48.71": None,
-        "9.45,-44.0": None,
-        "53.1,-28.1": None,
+        "150.1083,2.2336": 61000.0,
+        "58.9,-49.32": None,
+        "9.45,-44.025": None,
+        "52.9792,-28.1167": None,
+        "63.6,-47.6": None,
+        "35.575,-4.8167": None,
+        "187.4446,8.0006": None,
     }
 
 
@@ -224,7 +227,7 @@ def test_paging_failed_keeps_since():
 def test_live_field_validates(valid):
     at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     since = Time(at[:19], format="isot", scale="utc").tai.mjd - 3  # pyright: ignore[reportAttributeAccessIssue]
-    config = {**CONFIG, "fields": CONFIG["fields"][1:2], "since": {"61.96,-48.71": since}}
+    config = {**CONFIG, "fields": CONFIG["fields"][1:2], "since": {"58.9,-49.32": since}}
     calls, results = [], []
 
     def fetch(field, config):
@@ -240,4 +243,4 @@ def test_live_field_validates(valid):
     paged = alerce.paging(results, config, False)
     print(paged["pages"])
     assert paged["truncated"] is False
-    assert "61.96,-48.71" in paged["pages"]
+    assert "58.9,-49.32" in paged["pages"]

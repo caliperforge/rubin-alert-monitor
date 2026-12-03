@@ -1,5 +1,5 @@
 {
-  "150.66,0.85": [
+  "150.1083,2.2336": [
     {"r:diaObjectId": 169298433216610305, "r:nDiaSources": 12, "r:midpointMjdTai": 61329.21874, "f:firstDiaSourceMjdTaiFink": 61301.10412, "f:clf_cats_class": 11, "f:clf_cats_score": 0.8123, "f:main_label_classifier": "SN candidate", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 169298433216610311, "r:nDiaSources": 3, "r:midpointMjdTai": 61330.11402, "f:firstDiaSourceMjdTaiFink": 61327.08833, "f:clf_cats_class": 21, "f:clf_cats_score": 0.4471, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 169298433216610327, "r:nDiaSources": 27, "r:midpointMjdTai": 61328.30561, "f:firstDiaSourceMjdTaiFink": 61280.25109, "f:clf_cats_class": 31, "f:clf_cats_score": 0.9302, "f:main_label_classifier": "Variable star", "f:main_label_crossmatch": "Star", "f:xm_tns_type": null, "f:is_sso": false},
@@ -25,7 +25,7 @@
     {"r:diaObjectId": 169298433216610539, "r:nDiaSources": 3, "r:midpointMjdTai": 61330.10074, "f:firstDiaSourceMjdTaiFink": 61326.14598, "f:clf_cats_class": 22, "f:clf_cats_score": 0.2602, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 169298433216610544, "r:nDiaSources": 18, "r:midpointMjdTai": 61329.21722, "f:firstDiaSourceMjdTaiFink": 61295.18311, "f:clf_cats_class": 31, "f:clf_cats_score": 0.8569, "f:main_label_classifier": "Variable star", "f:main_label_crossmatch": "Star", "f:xm_tns_type": null, "f:is_sso": false}
   ],
-  "61.96,-48.71": [
+  "58.9,-49.32": [
     {"r:diaObjectId": 170863229458710529, "r:nDiaSources": 21, "r:midpointMjdTai": 61329.35217, "f:firstDiaSourceMjdTaiFink": 61288.31904, "f:clf_cats_class": 31, "f:clf_cats_score": 0.9124, "f:main_label_classifier": "Variable star", "f:main_label_crossmatch": "Star", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 170863229458710534, "r:nDiaSources": 4, "r:midpointMjdTai": 61330.27740, "f:firstDiaSourceMjdTaiFink": 61324.30156, "f:clf_cats_class": 11, "f:clf_cats_score": 0.6683, "f:main_label_classifier": "SN candidate", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 170863229458710540, "r:nDiaSources": 1, "r:midpointMjdTai": 61330.28819, "f:firstDiaSourceMjdTaiFink": 61330.28819, "f:clf_cats_class": 24, "f:clf_cats_score": 0.1987, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": true},
@@ -52,7 +52,7 @@
     {"r:diaObjectId": 170863229458710755, "r:nDiaSources": 20, "r:midpointMjdTai": 61328.36019, "f:firstDiaSourceMjdTaiFink": 61290.33354, "f:clf_cats_class": 31, "f:clf_cats_score": 0.8840, "f:main_label_classifier": "Variable star", "f:main_label_crossmatch": "Star", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 170863229458710761, "r:nDiaSources": 4, "r:midpointMjdTai": 61330.27066, "f:firstDiaSourceMjdTaiFink": 61323.29921, "f:clf_cats_class": 22, "f:clf_cats_score": 0.3349, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Galaxy", "f:xm_tns_type": null, "f:is_sso": false}
   ],
-  "9.45,-44.0": [
+  "9.45,-44.025": [
     {"r:diaObjectId": 171247856034283521, "r:nDiaSources": 14, "r:midpointMjdTai": 61329.08142, "f:firstDiaSourceMjdTaiFink": 61305.04731, "f:clf_cats_class": 11, "f:clf_cats_score": 0.7653, "f:main_label_classifier": "SN candidate", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 171247856034283537, "r:nDiaSources": 32, "r:midpointMjdTai": 61328.07295, "f:firstDiaSourceMjdTaiFink": 61274.06018, "f:clf_cats_class": 31, "f:clf_cats_score": 0.9216, "f:main_label_classifier": "Variable star", "f:main_label_crossmatch": "Star", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 171247856034283542, "r:nDiaSources": 1, "r:midpointMjdTai": 61330.05514, "f:firstDiaSourceMjdTaiFink": 61330.05514, "f:clf_cats_class": 25, "f:clf_cats_score": 0.2041, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": true},
@@ -78,7 +78,7 @@
     {"r:diaObjectId": 171247856034283742, "r:nDiaSources": 1, "r:midpointMjdTai": 61330.05733, "f:firstDiaSourceMjdTaiFink": 61330.05733, "f:clf_cats_class": 25, "f:clf_cats_score": 0.2297, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": true},
     {"r:diaObjectId": 171247856034283758, "r:nDiaSources": 10, "r:midpointMjdTai": 61328.07049, "f:firstDiaSourceMjdTaiFink": 61311.06827, "f:clf_cats_class": 12, "f:clf_cats_score": 0.5964, "f:main_label_classifier": "SN candidate", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false}
   ],
-  "53.1,-28.1": [
+  "52.9792,-28.1167": [
     {"r:diaObjectId": 172015483390566401, "r:nDiaSources": 19, "r:midpointMjdTai": 61329.15318, "f:firstDiaSourceMjdTaiFink": 61292.12045, "f:clf_cats_class": 31, "f:clf_cats_score": 0.8896, "f:main_label_classifier": "Variable star", "f:main_label_crossmatch": "Star", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 172015483390566417, "r:nDiaSources": 5, "r:midpointMjdTai": 61330.13477, "f:firstDiaSourceMjdTaiFink": 61321.14620, "f:clf_cats_class": 11, "f:clf_cats_score": 0.6814, "f:main_label_classifier": "SN candidate", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 172015483390566422, "r:nDiaSources": 1, "r:midpointMjdTai": 61330.14803, "f:firstDiaSourceMjdTaiFink": 61330.14803, "f:clf_cats_class": 24, "f:clf_cats_score": 0.2105, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": true},
@@ -105,5 +105,8 @@
     {"r:diaObjectId": 172015483390566628, "r:nDiaSources": 21, "r:midpointMjdTai": 61327.14830, "f:firstDiaSourceMjdTaiFink": 61288.15214, "f:clf_cats_class": 31, "f:clf_cats_score": 0.8745, "f:main_label_classifier": "Variable star", "f:main_label_crossmatch": "Star", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 172015483390566634, "r:nDiaSources": 5, "r:midpointMjdTai": 61330.14417, "f:firstDiaSourceMjdTaiFink": 61322.13481, "f:clf_cats_class": 21, "f:clf_cats_score": 0.4093, "f:main_label_classifier": "Unknown", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false},
     {"r:diaObjectId": 172015483390566649, "r:nDiaSources": 11, "r:midpointMjdTai": 61328.14166, "f:firstDiaSourceMjdTaiFink": 61309.15628, "f:clf_cats_class": 11, "f:clf_cats_score": 0.7429, "f:main_label_classifier": "Early SN Ia candidate", "f:main_label_crossmatch": "Unknown", "f:xm_tns_type": null, "f:is_sso": false}
-  ]
+  ],
+  "63.6,-47.6": [],
+  "35.575,-4.8167": [],
+  "187.4446,8.0006": []
 }

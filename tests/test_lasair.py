@@ -71,8 +71,8 @@ def test_sherlock_batches_of_ten_in_query_order(token, window, since):
 
 def test_budget_refused_before_any_call(token):
     calls = []
-    assert lasair.budget(CONFIG) == 44
-    with pytest.raises(ValueError, match="budget is 404 calls"):
+    assert lasair.budget(CONFIG) == 77
+    with pytest.raises(ValueError, match="budget is 707 calls"):
         list(lasair.records({**CONFIG, "n": 1000}, AT, fetch=replay(calls)))
     assert calls == []
 

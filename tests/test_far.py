@@ -49,13 +49,13 @@ def test_record_round_trip_with_host_and_exact_position(tmp_path):
     assert abs(ra - 62.1) < 1e-4 and abs(dec + 49.2) < 1e-4
     assert recs[1][6] == (15 << 4) | 15
     assert meta["count"] == 2 and meta["old_sn"] == 1
-    assert meta["sn_on_point"][1] == {"field": "EDFS", "sn": 1, "on_point": 1}
+    assert meta["sn_on_point"][1] == {"field": "EDFS_a", "sn": 1, "on_point": 1}
     assert meta["pair"] == [["sn", "agn", 1]]
 
 
 def test_position_falls_back_to_the_tangent_plane(tmp_path):
     meta, recs = build(tmp_path, POINTS)
-    assert abs(recs[1][14] - 61.96) < 1e-4 and abs(recs[1][15] + 48.71) < 1e-4
+    assert abs(recs[1][14] - 58.9) < 1e-4 and abs(recs[1][15] + 49.32) < 1e-4
     assert meta["exact_positions"] == 0 and meta["hosts"]["matched"] == 0
 
 

@@ -16,9 +16,12 @@
     "f:is_sso"
   ],
   "fields": [
-    {"name": "150+01", "ra": 150.66, "dec": 0.85},
-    {"name": "EDFS", "ra": 61.96, "dec": -48.71},
-    {"name": "ELAIS-S1", "ra": 9.45, "dec": -44.0},
-    {"name": "ECDFS", "ra": 53.1, "dec": -28.1}
+    {"name": "COSMOS", "ra": 150.1083, "dec": 2.2336},
+    {"name": "EDFS_a", "ra": 58.9, "dec": -49.32},
+    {"name": "ELAIS-S1", "ra": 9.45, "dec": -44.025},
+    {"name": "ECDFS", "ra": 52.9792, "dec": -28.1167},
+    {"name": "EDFS_b", "ra": 63.6, "dec": -47.6},
+    {"name": "XMM-LSS", "ra": 35.575, "dec": -4.8167},
+    {"name": "M49/Virgo", "ra": 187.4446, "dec": 8.0006}
   ]
 }

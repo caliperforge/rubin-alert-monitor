@@ -1,6 +1,6 @@
 # rubin-alert-monitor
 
-The Rubin Observatory telescope sends out an alert each time something in the sky changes brightness or moves. Fink, an alert broker, receives these alerts, labels each object with a guess at what it is, and serves the results to the public. Once a day, this repository downloads what Fink serves for four patches of sky and checks whether its labels make sense. Each day's data is committed here under its date, with the results beside it. This builds a dated, public record of how good the alerts are, which can be taken to Fink as evidence.
+The Rubin Observatory telescope sends out an alert each time something in the sky changes brightness or moves. Fink, an alert broker, receives these alerts, labels each object with a guess at what it is, and serves the results to the public. Once a day, this repository downloads what Fink serves for seven patches of sky and checks whether its labels make sense. Each day's data is committed here under its date, with the results beside it. This builds a dated, public record of how good the alerts are, which can be taken to Fink as evidence.
 
 To rerun it, use the commands under [Running](#running), or run the daily workflow by hand.
 
@@ -20,18 +20,23 @@ ALeRCE's classes come from `Alerce().query_classes("stamp_classifier_rubin_beta"
 
 `alert_monitor/sources/lasair.py` sends `POST https://api.lasair.lsst.ac.uk/api/query/` for each field, with a urlencoded body: `selected` = `diaObjectId,ra,decl,nDiaSources,firstDiaSourceMjdTai,lastDiaSourceMjdTai`, `tables` = `objects`, `limit` = `n`, and `conditions` = `decl BETWEEN dec±r AND ra BETWEEN ra±r/cos(dec) AND lastDiaSourceMjdTai > <last_run, or <now, MJD TAI> - 7 on a first run>`, where `r` is `radius` in degrees. It then sends `POST https://api.lasair.lsst.ac.uk/api/sherlock/object/` with `objectIds` (10 ids per call, in query order) and `lite=true`, and takes each object's Sherlock class as its label. The request and response shapes are the ones issue #7 documents. They have not yet been checked against the ZTF host, `https://lasair-ztf.lsst.ac.uk/api/`.
 
-Every call needs a token. The token is read only from the `LASAIR_LSST_TOKEN` environment variable, which the daily workflow sets from the repository secret of the same name. A daily run makes `fields × (1 + n/10)` = 44 calls, under the token's limit of 100 calls per hour, and any config that would make 90 or more calls is refused. The header entry gains `"skipped": "no token"` when the variable is empty or unset, or `"skipped": "host unreachable"` when the host's TLS certificate fails verification. Verification is never turned off.
+Every call needs a token. The token is read only from the `LASAIR_LSST_TOKEN` environment variable, which the daily workflow sets from the repository secret of the same name. A daily run makes `fields × (1 + n/10)` = 77 calls, under the token's limit of 100 calls per hour, and any config that would make 90 or more calls is refused. The header entry gains `"skipped": "no token"` when the variable is empty or unset, or `"skipped": "host unreachable"` when the host's TLS certificate fails verification. Verification is never turned off.
 
 ## Fields
 
 A field is one patch of sky: a centre given as right ascension (`ra`) and declination (`dec`), in degrees. The fields are set in `alert_monitor/fields.json`, and each is searched within a radius of 3600 arcseconds, keeping at most 100 objects (`n`):
 
-| ra | dec |
-|---|---|
-| 150.66 | 0.85 |
-| 61.96 | -48.71 |
-| 9.45 | -44.0 |
-| 53.1 | -28.1 |
+| name | ra | dec |
+|---|---|---|
+| COSMOS | 150.1083 | 2.2336 |
+| EDFS_a | 58.9 | -49.32 |
+| ELAIS-S1 | 9.45 | -44.025 |
+| ECDFS | 52.9792 | -28.1167 |
+| EDFS_b | 63.6 | -47.6 |
+| XMM-LSS | 35.575 | -4.8167 |
+| M49/Virgo | 187.4446 | 8.0006 |
+
+These are the fields Rubin makes alerts in, listed at https://prompt-products.lsst.io, at the centres in https://github.com/lsst/rubin_scheduler/blob/f5a9d641e979163be45022855412b808da6a8af4/rubin_scheduler/utils/ddf_locations.py, except Virgo, which has no entry there and is placed at M49's position.
 
 ## Columns
 
@@ -92,7 +97,7 @@ The table at the end of `results/label_sanity.md` compares each of today's share
 
 `rows` is the broker's record count, `errors` lists each failure as `"<ExceptionName>: <message>"`, `calls` counts fetches including retries, and `unmapped` counts raw labels missing from `alert_monitor/labels_map.json`. `newest` is the latest `t_last` among the broker's records, or `null` when it returned none. `new_ids` counts its ids missing from the newest earlier `<YYYY-MM-DD>.jsonl.gz`. `stale` is true when `newest` is no later than the previous header's `newest` for that broker. `behind_days` is the whole days from `newest` to the run time, or `null` when `newest` is. `behind` is true when `behind_days` is over 3. `status` is `error` when the broker was skipped or has errors and no rows, otherwise `ok` when its `new_ids` is above 0, `suspect` when another broker's is, and `quiet` when none is. The ALeRCE entry adds `pages`, the pages fetched for each `"<ra>,<dec>"` field, `truncated`, true when a field stopped at the 400-page ceiling for a field with a watermark or the 50-page cap for one without, and `lastmjd`, kept per field: the newest last-detection MJD it returned for each `"<ra>,<dec>"` field, never lower than the previous header's, or the previous header's value for a field that records a `gap`. `gap`, present when a field stopped at the 400-page ceiling before its watermark, holds `[watermark, oldest lastmjd read]` for each such field. When ALeRCE records an error, each field's `lastmjd` keeps the previous header's value. The Lasair entry adds `last_run`, the TAI MJD of the last pull with no error and no skip, or the previous header's value otherwise, and, when `rows` is 0, `empty`: `no_rows_in_window` or `error`. A failing broker contributes no rows. When no broker returns rows, or a record fails the schema, the run fails and writes nothing.
 
-After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids> new, lasair <new_ids> new`, followed by `; stale 3 days: <brokers>` naming each broker stale today and in the two previous headers while another broker's `newest` moved, then `; behind: <broker> <behind_days> d, …` naming each broker with `behind`, then `; failing: <broker> (<why>), …` naming each broker with errors and no rows, where `<why>` is the HTTP status or the exception name. A stale day alone may mean Rubin did not visit the four fields that night. A broker stale 3 days while another moves is the sign of a stopped feed. The run then exits 1 when any broker is `error`, or is `suspect` today and in the previous header; the daily workflow still commits the day and then fails.
+After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids> new, lasair <new_ids> new`, followed by `; stale 3 days: <brokers>` naming each broker stale today and in the two previous headers while another broker's `newest` moved, then `; behind: <broker> <behind_days> d, …` naming each broker with `behind`, then `; failing: <broker> (<why>), …` naming each broker with errors and no rows, where `<why>` is the HTTP status or the exception name. A stale day alone may mean Rubin did not visit the seven fields that night. A broker stale 3 days while another moves is the sign of a stopped feed. The run then exits 1 when any broker is `error`, or is `suspect` today and in the previous header; the daily workflow still commits the day and then fails.
 
 ## Running
 
@@ -104,6 +109,6 @@ After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids
 - `uv run python -m alert_monitor.checks.labels` runs the label checks on today's snapshot.
 - `uv run python -m alert_monitor.points` writes `data/points.json` from the newest objects day.
 - `uv run python -m alert_monitor.hosts --fields-cache ~/cf_work/rubin-hosts` adds host-galaxy redshifts for ids missing from `data/hosts.json`.
-- `uv run python -m alert_monitor.hosts --fields-cache <dir> --cache-release <tag>` does the same, first filling an empty `<dir>` with the four field parquet files from release `<tag>` via `gh release download`.
+- `uv run python -m alert_monitor.hosts --fields-cache <dir> --cache-release <tag>` does the same, first filling an empty `<dir>` with the seven field parquet files from release `<tag>` via `gh release download`.
 - `uv run python -m alert_monitor.hosts --check --fields-cache ~/cf_work/rubin-hosts` writes `data/hosts_check.json` (the photo-z vs spec-z check and hk counts per Fink label, per field and in total) and leaves `data/hosts.json` unchanged.
 - `gh workflow run daily.yml`, or **Run workflow** on the Actions tab, runs the daily job by hand.

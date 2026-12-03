@@ -36,6 +36,20 @@ def stub_urlopen(monkeypatch, payload):
     return calls
 
 
+def check_fields(fields):
+    assert len(fields) == 7
+    assert len({f["name"] for f in fields}) == len(fields)
+    for f in fields:
+        assert f["name"] and 0 <= f["ra"] < 360 and -90 <= f["dec"] <= 90
+
+
+def test_fields_are_seven_unique_in_range():
+    check_fields(FIELDS)
+    for bad in [{"name": FIELDS[0]["name"]}, {"ra": 360}, {"dec": -91}]:
+        with pytest.raises(AssertionError):
+            check_fields([*FIELDS[:6], {**FIELDS[6], **bad}])
+
+
 def test_header_counts():
     snap = ingest.snapshot(DAY, CONFIG, fetch=replay)
     assert snap["header"] == {
@@ -107,8 +121,8 @@ def test_fetch_body_and_timeout(monkeypatch):
     assert req.get_method() == "POST"
     assert req.get_header("Content-type") == "application/json"
     assert json.loads(req.data) == {
-        "ra": 150.66,
-        "dec": 0.85,
+        "ra": 150.1083,
+        "dec": 2.2336,
         "radius": 3600,
         "n": 100,
         "kind": "across",
