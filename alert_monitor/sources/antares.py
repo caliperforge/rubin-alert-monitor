@@ -3,7 +3,7 @@ from itertools import islice
 from antares_client.search import search
 from astropy.coordinates import SkyCoord
 
-from alert_monitor import record
+from alert_monitor import ingest, record
 from alert_monitor.sources import lasair
 
 
@@ -30,3 +30,8 @@ def records(config: dict, at: str, fetch=fetch):
     for field in config["fields"]:
         for locus in fetch(query(field["ra"], field["dec"], r, since), config["n"]):
             yield record.from_antares(locus, at)
+
+
+def cone(ra: float, dec: float, radius: float, at: str, fetch=fetch):
+    for locus in fetch(query(ra, dec, radius / 3600, 0), ingest.load_config()["n"]):
+        yield record.from_antares(locus, at, via="tns")

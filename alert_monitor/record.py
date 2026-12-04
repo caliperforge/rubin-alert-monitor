@@ -9,7 +9,9 @@ def iso(mjd: float) -> str:
     return Time(mjd, format="mjd", scale="tai").utc.isot + "Z"  # pyright: ignore[reportAttributeAccessIssue]
 
 
-def _far(source: str, id, ra: float, dec: float, first: float, last: float, n_obs: int, label: dict) -> dict:
+def _far(
+    source: str, id, ra: float, dec: float, first: float, last: float, n_obs: int, label: dict, via: str | None = None
+) -> dict:
     return {
         "schema_version": 0,
         "id": str(id),
@@ -22,24 +24,26 @@ def _far(source: str, id, ra: float, dec: float, first: float, last: float, n_ob
         "n_obs": n_obs,
         "days_watched": last - first,
         "labels": [{"broker": source, **label}],
+        **({"via": via} if via else {}),
     }
 
 
-def from_fink(row: dict, at: str) -> dict:
+def from_fink(row: dict, at: str, via: str | None = None) -> dict:
     raw = str(row["f:main_label_classifier"])
     label = TABLE["fink"]["is_sso"] if row["f:is_sso"] else normalise("fink", raw)
     last = row["r:midpointMjdTai"]
     first = last if row["f:firstDiaSourceMjdTaiFink"] is None else row["f:firstDiaSourceMjdTaiFink"]
     return _far(
         "fink", row["r:diaObjectId"], row["r:ra"], row["r:dec"], first, last, row["r:nDiaSources"],
-        {"label": label, "raw": raw, "score": row["f:clf_cats_score"], "at": at},
+        {"label": label, "raw": raw, "score": row["f:clf_cats_score"], "at": at}, via,
     )
 
 
-def from_alerce(row: dict, at: str) -> dict:
+def from_alerce(row: dict, at: str, via: str | None = None) -> dict:
     return _far(
         "alerce", row["oid"], row["meanra"], row["meandec"], row["firstmjd"], row["lastmjd"], row["n_det"],
         {"label": normalise("alerce", row["class_name"]), "raw": row["class_name"], "score": row["probability"], "at": at},
+        via,
     )
 
 
@@ -51,13 +55,13 @@ def from_lasair(row: dict, at: str) -> dict:
     )
 
 
-def from_antares(locus: dict, at: str) -> dict:
+def from_antares(locus: dict, at: str, via: str | None = None) -> dict:
     p = locus["properties"]
     label = next((c for tag in locus["tags"] if (c := normalise("antares", tag)) != "unknown"), "unknown")
     raw = json.dumps({"tags": locus["tags"], "anomaly_type": p.get("anomaly_type")})
     return _far(
         "antares", p["survey"]["lsst"]["dia_object_id"][0], locus["ra"], locus["dec"], p["oldest_alert_observation_time"],
-        p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at},
+        p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at}, via,
     )
 
 

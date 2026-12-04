@@ -8,8 +8,12 @@ from pathlib import Path
 
 import pytest
 
+from alert_monitor.sources import fink
+
 ROOT = Path(__file__).parents[1]
 RECORD = struct.Struct("<HBhhHHBBIIBHHHff")
+CONESEARCH = json.loads((ROOT / "tests" / "fixtures" / "conesearch.json").read_text())
+AT = "2026-11-07T06:00:00Z"
 
 
 def build(tmp_path, points, hosts=None, objects=None, fields=None):
@@ -69,3 +73,23 @@ def test_field_names_come_from_fields_json(tmp_path):
 def test_unnamed_field_fails_the_build(tmp_path):
     with pytest.raises(subprocess.CalledProcessError):
         build(tmp_path, POINTS, fields=[{"ra": 1.0, "dec": 2.0}, {"ra": 61.96, "dec": -48.71}])
+
+
+def test_fink_cone_gives_tns_far_records(valid):
+    rows = [{**r, "r:ra": 58.9, "r:dec": -49.32} for r in next(rows for rows in CONESEARCH.values() if rows)]
+    calls = []
+
+    def fetch(field, config):
+        calls.append((field, config["radius"]))
+        return rows
+
+    got = list(fink.cone(58.9, -49.32, 2, AT, fetch=fetch))
+    assert calls == [({"ra": 58.9, "dec": -49.32}, 2)]
+    assert [r["id"] for r in got] == [str(row["r:diaObjectId"]) for row in rows]
+    for r in got:
+        assert r["via"] == "tns"
+        valid(r)
+
+
+def test_fink_cone_empty_answer_gives_nothing():
+    assert list(fink.cone(58.9, -49.32, 2, AT, fetch=lambda field, config: [])) == []

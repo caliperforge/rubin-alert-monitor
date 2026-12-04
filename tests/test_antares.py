@@ -62,6 +62,20 @@ def test_empty_field_yields_nothing():
     assert list(antares.records(FIELD0, AT, fetch=lambda query, limit: [])) == []
 
 
+def test_cone_gives_tns_far_records(valid):
+    calls = []
+    got = list(antares.cone(58.9, -49.32, 2, AT, fetch=replay(calls)))
+    assert calls == [(antares.query(58.9, -49.32, 2 / 3600, 0), CONFIG["n"])]
+    assert len(got) == len(LOCI)
+    for r in got:
+        assert r["via"] == "tns"
+        valid(r)
+
+
+def test_cone_empty_answer_gives_nothing():
+    assert list(antares.cone(58.9, -49.32, 2, AT, fetch=lambda query, limit: [])) == []
+
+
 def test_fetch_error_propagates():
     def fetch(query, limit):
         raise ConnectionError("refused")

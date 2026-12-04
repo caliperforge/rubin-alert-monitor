@@ -77,6 +77,7 @@
         "at": { "type": "string", "format": "date-time" }
       }
     },
+    "via": { "enum": ["field", "tns"], "description": "far: how the record was found: a field pull or a TNS position lookup" },
 
     "visibility": {
       "type": "object",
@@ -94,7 +95,7 @@
     }
   },
   "allOf": [
-    { "if": { "properties": { "lane": { "const": "near" } } }, "then": { "required": ["score", "arc_days", "not_seen_days"], "not": { "anyOf": [ { "required": ["labels"] }, { "required": ["truth"] }, { "required": ["verdict"] } ] } } },
+    { "if": { "properties": { "lane": { "const": "near" } } }, "then": { "required": ["score", "arc_days", "not_seen_days"], "not": { "anyOf": [ { "required": ["labels"] }, { "required": ["truth"] }, { "required": ["verdict"] }, { "required": ["via"] } ] } } },
     { "if": { "properties": { "lane": { "const": "far" } } }, "then": { "required": ["labels", "days_watched"], "not": { "anyOf": [ { "required": ["score"] }, { "required": ["arc_days"] }, { "required": ["outcome"] }, { "required": ["stations"] } ] } } }
   ]
 }

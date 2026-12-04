@@ -22,6 +22,27 @@ def test_fixture_replays_into_valid_records(valid):
         valid(r)
 
 
+def test_cone_gives_tns_far_records(valid):
+    calls = []
+
+    def fetch(field, config):
+        calls.append((field, config))
+        return FIXTURE
+
+    got = list(alerce.cone(58.9, -49.32, 2, AT, fetch=fetch))
+    ((field, config),) = calls
+    assert field == {"ra": 58.9, "dec": -49.32}
+    assert config["radius"] == 2 and "lastmjd" not in config
+    assert [r["id"] for r in got] == [str(row["oid"]) for row in FIXTURE]
+    for r in got:
+        assert r["via"] == "tns"
+        valid(r)
+
+
+def test_cone_empty_answer_gives_nothing():
+    assert list(alerce.cone(58.9, -49.32, 2, AT, fetch=lambda field, config: [])) == []
+
+
 def test_every_fixture_class_is_mapped():
     assert {row["class_name"] for row in FIXTURE} <= set(labels.TABLE["alerce"])
 

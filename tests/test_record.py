@@ -1,6 +1,9 @@
 import json
 from pathlib import Path
 
+import pytest
+from jsonschema import ValidationError
+
 from alert_monitor import record
 
 ROOT = Path(__file__).parents[1]
@@ -52,3 +55,8 @@ def test_records_and_far_fixture_validate(valid):
     valid(record.from_alerce(ALERCE, AT))
     valid(record.from_lasair(LASAIR, AT))
     valid(json.loads((ROOT / "tests" / "fixtures" / "sky-schema" / "far.json").read_text()))
+
+
+def test_via_outside_field_or_tns_is_refused(valid):
+    with pytest.raises(ValidationError, match="'nearby' is not one of"):
+        valid({**record.from_alerce(ALERCE, AT), "via": "nearby"})

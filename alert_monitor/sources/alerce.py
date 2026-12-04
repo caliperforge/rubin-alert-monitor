@@ -3,7 +3,7 @@ from itertools import count
 from alerce.core import Alerce
 from astropy.time import Time
 
-from alert_monitor import record
+from alert_monitor import ingest, record
 
 PAGES = 50
 CEILING = 400
@@ -72,3 +72,8 @@ def records(config: dict, at: str, fetch=fetch_field):
             window = {} if since.get(key) is None else {"lastmjd": [since[key], now]}
         for row in fetch(field, {**config, **window}):
             yield record.from_alerce(row, at)
+
+
+def cone(ra: float, dec: float, radius: float, at: str, fetch=fetch_field):
+    for row in fetch({"ra": ra, "dec": dec}, {**ingest.load_config(), "radius": radius}):
+        yield record.from_alerce(row, at, via="tns")
