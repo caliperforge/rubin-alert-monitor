@@ -11,7 +11,7 @@ from astropy.time import Time
 from jsonschema import ValidationError
 
 from alert_monitor import ingest, ingest_all, labels, merge, views
-from alert_monitor.sources import alerce, antares, fink
+from alert_monitor.sources import alerce, antares, fink, pittgoogle
 
 ROOT = Path(__file__).parents[1]
 CONESEARCH = json.loads((ROOT / "tests" / "fixtures" / "conesearch.json").read_text())
@@ -109,7 +109,28 @@ def test_antares_entry_in_header_and_tile_in_view(tmp_path):
     entry = header(out)["brokers"]["antares"]
     assert (entry["rows"], entry["errors"], entry["calls"], entry["status"]) == (len(LOCI), [], len(FIELDS), "ok")
     assert views.build(out, sanity)["tiles"]["antares"] == views.tile(entry)
-    assert list(ingest_all.SOURCES) == ["fink", "alerce", "lasair", "antares"]
+    assert list(ingest_all.SOURCES) == ["fink", "alerce", "lasair", "antares", "pittgoogle"]
+
+
+def test_pittgoogle_entry_in_header_and_tile_in_view(tmp_path):
+    calls = []
+
+    def one_ia(sql, ids, since):
+        calls.append(ids)
+        return [{"diaObjectId": ids[-1], "predicted_class": 0, "prob_class0": 0.9, "prob_class1": 0.1}] if sql == pittgoogle.SUPERNNOVA else []
+
+    out = tmp_path / "objects"
+    sanity = tmp_path / "label_sanity.jsonl"
+    sanity.write_text("")
+    ingest_all.run(CONFIG, AT, out, {**sources(), "pittgoogle": (pittgoogle.records, one_ia)})
+    ids = [int(i) for i in dict.fromkeys(r["id"] for r in records() + list(alerce.records(CONFIG, AT, fetch=alerce_replay))) if i.isdigit()]
+    assert calls == [ids, ids]
+    entry = header(out)["brokers"]["pittgoogle"]
+    assert (entry["rows"], entry["errors"], entry["calls"]) == (1, [], 2)
+    assert views.build(out, sanity)["tiles"]["pittgoogle"] == views.tile(entry)
+    merged = [json.loads(line) for line in gzip.decompress((out / "2026-11-07.jsonl.gz").read_bytes()).decode().splitlines()]
+    [hit] = [r for r in merged if r["id"] == str(ids[-1])]
+    assert "pittgoogle" in {label["broker"] for label in hit["labels"]}
 
 
 def test_failing_antares_recorded_others_write(tmp_path):
@@ -123,6 +144,19 @@ def test_failing_antares_recorded_others_write(tmp_path):
     assert [json.loads(line) for line in lines] == merge.merge(records() + list(alerce.records(CONFIG, AT, fetch=alerce_replay)))
     entry = header(out)["brokers"]["antares"]
     assert (entry["errors"], entry["status"]) == (["ConnectionError: refused"], "error")
+
+
+def test_pittgoogle_over_cap_recorded_others_write(tmp_path):
+    def over_cap(sql, ids, since):
+        raise ValueError("dry run would scan 2000000000 bytes, over the cap of 1000000000")
+
+    out = tmp_path / "objects"
+    with pytest.raises(SystemExit, match="^1$"):
+        ingest_all.run(CONFIG, AT, out, {**sources(), "pittgoogle": (pittgoogle.records, over_cap)})
+    lines = gzip.decompress((out / "2026-11-07.jsonl.gz").read_bytes()).decode().splitlines()
+    assert [json.loads(line) for line in lines] == merge.merge(records() + list(alerce.records(CONFIG, AT, fetch=alerce_replay)))
+    entry = header(out)["brokers"]["pittgoogle"]
+    assert (entry["errors"], entry["status"]) == (["ValueError: dry run would scan 2000000000 bytes, over the cap of 1000000000"], "error")
 
 
 def test_all_brokers_failing_raises_and_writes_nothing(tmp_path):

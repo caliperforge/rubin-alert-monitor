@@ -8,7 +8,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from alert_monitor import ingest, labels, merge
-from alert_monitor.sources import alerce, antares, fink, lasair
+from alert_monitor.sources import alerce, antares, fink, lasair, pittgoogle
 
 SCHEMA = json.loads((Path(__file__).parents[1] / "tests" / "fixtures" / "sky-schema" / "object.json").read_text())
 SOURCES = {
@@ -16,6 +16,7 @@ SOURCES = {
     "alerce": (alerce.records, alerce.fetch_field),
     "lasair": (lasair.records, lasair.fetch),
     "antares": (antares.records, antares.fetch),
+    "pittgoogle": (pittgoogle.records, pittgoogle.fetch),
 }
 
 
@@ -120,7 +121,7 @@ def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOU
     }
     got, brokers = [], {}
     for broker, (records, fetch) in sources.items():
-        rows, brokers[broker] = _broker(broker, records, fetch, config, at)
+        rows, brokers[broker] = _broker(broker, records, fetch, {**config, "ours": got}, at)
         brokers[broker] |= _fresh(rows, headers[-1].get(broker, {}) if headers else {}, seen, at)
         got += rows
     if not got:

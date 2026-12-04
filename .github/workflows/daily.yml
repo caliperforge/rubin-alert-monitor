@@ -15,10 +15,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv run python -m alert_monitor.ingest
+      - name: gcp key
+        run: printf '%s' "$GCP_RUBIN_KEY" > "$RUNNER_TEMP/gcp-rubin-key.json"
+        env:
+          GCP_RUBIN_KEY: ${{ secrets.GCP_RUBIN_KEY }}
       - id: ingest_all
         run: uv run python -m alert_monitor.ingest_all
         env:
           LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-rubin-key.json
+          GOOGLE_CLOUD_PROJECT: caliperforge-rubin
         continue-on-error: true
       - run: uv run python -m alert_monitor.tns
       - run: uv run python -m alert_monitor.truth
@@ -38,3 +44,6 @@ jobs:
           git push
       - if: steps.ingest_all.outcome == 'failure'
         run: exit 1
+      - name: remove gcp key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gcp-rubin-key.json"

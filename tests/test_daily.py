@@ -1,0 +1,28 @@
+import os
+import subprocess
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).parents[1]
+STEPS = yaml.safe_load((ROOT / ".github" / "workflows" / "daily.yml").read_text())["jobs"]["daily"]["steps"]
+NAMED = {step.get("name") or step.get("id"): step for step in STEPS}
+
+
+def test_gcp_key_written_for_ingest_all_and_removed_always(tmp_path):
+    write, ingest_all, remove = NAMED["gcp key"], NAMED["ingest_all"], STEPS[-1]
+    assert STEPS.index(write) + 1 == STEPS.index(ingest_all)
+    assert write["env"] == {"GCP_RUBIN_KEY": "${{ secrets.GCP_RUBIN_KEY }}"}
+    assert ingest_all["env"] == {
+        "LASAIR_LSST_TOKEN": "${{ secrets.LASAIR_LSST_TOKEN }}",
+        "GOOGLE_APPLICATION_CREDENTIALS": "${{ runner.temp }}/gcp-rubin-key.json",
+        "GOOGLE_CLOUD_PROJECT": "caliperforge-rubin",
+    }
+    assert ingest_all["continue-on-error"] is True
+    assert (remove["name"], remove["if"]) == ("remove gcp key", "always()")
+    env = {**os.environ, "RUNNER_TEMP": str(tmp_path), "GCP_RUBIN_KEY": '{"type": "service_account"}'}
+    done = subprocess.run(["bash", "-ec", write["run"]], env=env, capture_output=True, text=True, check=True)
+    assert (done.stdout, done.stderr) == ("", "")
+    assert (tmp_path / "gcp-rubin-key.json").read_text() == env["GCP_RUBIN_KEY"]
+    subprocess.run(["bash", "-ec", remove["run"]], env=env, check=True)
+    assert not (tmp_path / "gcp-rubin-key.json").exists()
