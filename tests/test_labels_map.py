@@ -16,6 +16,13 @@ PARENT = {
         "uniform_random_sample": "unknown", "lantern_xgboost_t2.0.7_c0.95": "unknown", "matheson_extreme_vpdf": "variable",
         "dimmers": "variable", "high_flux_ratio_wrt_nn": "unknown",
     },
+    "pittgoogle": {
+        "Ia": "sn", "non-Ia": "unknown", "DSCT": "variable", "RRL_ab": "variable", "RRL_c": "variable", "RRL_d": "variable",
+        "RRL_e": "variable", "CEPH_F": "variable", "CEPH_1O": "variable", "CEPH_Other": "variable", "T2CEPH": "variable",
+        "EB_EC": "variable", "EB_ED": "variable", "EB_ESD": "variable", "LPV_Mira_AGB_C": "variable", "LPV_Mira_AGB_O": "variable",
+        "LPV_OSARG_AGB": "variable", "LPV_OSARG_RGB": "variable", "LPV_SRV_AGB_C": "variable", "LPV_SRV_AGB_O": "variable",
+        "NonVar": "unknown",
+    },
     "tns": {
         "SN": "sn", "SN Ia": "sn", "SN Ia-91T-like": "sn", "SN Ia-91bg-like": "sn", "SN Ia-CSM": "sn", "SN Ia-pec": "sn",
         "SN Iax[02cx-like]": "sn", "SN Ib": "sn", "SN Ib-pec": "sn", "SN Ibn": "sn", "SN Ib/c": "sn", "SN Ic": "sn", "SN Ic-BL": "sn",

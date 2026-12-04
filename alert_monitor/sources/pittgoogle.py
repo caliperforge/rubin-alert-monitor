@@ -1,0 +1,52 @@
+from datetime import datetime
+
+from google.cloud import bigquery
+
+from alert_monitor import record
+from alert_monitor.sources import lasair
+
+CAP = 10**9
+BANDS = "ugrizy"
+LATEST = """
+FROM `pitt-alert-broker.lsst.{}`
+WHERE diaObjectId IN UNNEST(@ids) AND kafkaPublishTimestamp >= @since
+QUALIFY ROW_NUMBER() OVER (PARTITION BY diaObjectId ORDER BY kafkaPublishTimestamp DESC) = 1"""
+SUPERNNOVA = "SELECT diaObjectId, predicted_class, prob_class0, prob_class1" + LATEST.format("supernnova")
+UPSILON = "SELECT diaObjectId, " + ", ".join(f"{b}_label, {b}_probability" for b in BANDS) + LATEST.format("upsilon")
+
+
+def fetch(sql: str, ids: list[int], since: datetime, client=None) -> list[dict]:
+    client = client or bigquery.Client()
+    params = [bigquery.ArrayQueryParameter("ids", "INT64", ids), bigquery.ScalarQueryParameter("since", "TIMESTAMP", since)]
+    dry = client.query(sql, job_config=bigquery.QueryJobConfig(dry_run=True, use_query_cache=False, query_parameters=params))
+    if dry.total_bytes_processed > CAP:  # pyright: ignore[reportOptionalOperand]
+        raise ValueError(f"dry run would scan {dry.total_bytes_processed} bytes, over the cap of {CAP}")
+    job = client.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params))
+    return [dict(row.items()) for row in job.result()]
+
+
+def supernnova(row: dict) -> list[tuple[str, float]]:
+    c = row["predicted_class"]
+    return [] if c is None else [(("Ia", "non-Ia")[c], row[f"prob_class{c}"])]
+
+
+def upsilon(row: dict) -> list[tuple[str, float]]:
+    scored = [b for b in BANDS if row[f"{b}_probability"] is not None]
+    best = max(scored, key=lambda b: row[f"{b}_probability"], default=None)
+    return [] if best is None else [(row[f"{best}_label"], row[f"{best}_probability"])]
+
+
+def records(config: dict, at: str, fetch=fetch):
+    ours: dict[str, dict] = {}
+    for r in config["ours"]:
+        if r["id"].isdigit():
+            ours.setdefault(r["id"], r)
+    since = lasair.mjd(at) - 7 if config.get("last_run") is None else config["last_run"]
+    ids, window = [int(i) for i in ours], datetime.fromisoformat(record.iso(since))
+    picks: dict[int, list[tuple[str, float]]] = {}
+    for sql, pick in ((SUPERNNOVA, supernnova), (UPSILON, upsilon)):
+        for row in fetch(sql, ids, window):
+            picks.setdefault(row["diaObjectId"], []).extend(pick(row))
+    for i, r in ours.items():
+        if picks.get(int(i)):
+            yield record.from_pittgoogle(r, picks[int(i)], at)

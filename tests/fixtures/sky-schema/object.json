@@ -10,7 +10,7 @@
     "schema_version": { "const": 0 },
     "id": { "type": "string", "minLength": 1, "description": "Source's identifier: MPC temporary designation, or the broker's object id." },
     "lane": { "enum": ["near", "far"] },
-    "source": { "enum": ["mpc-neocp", "alerce", "fink", "lasair", "antares"] },
+    "source": { "enum": ["mpc-neocp", "alerce", "fink", "lasair", "antares", "pittgoogle"] },
     "ra": { "type": "number", "minimum": 0, "exclusiveMaximum": 360, "description": "Degrees, ICRS." },
     "dec": { "type": "number", "minimum": -90, "maximum": 90, "description": "Degrees, ICRS." },
     "t_first": { "type": "string", "format": "date-time", "description": "First observation, UTC." },
@@ -43,7 +43,7 @@
         "required": ["broker", "label", "raw", "at"],
         "additionalProperties": false,
         "properties": {
-          "broker": { "enum": ["alerce", "fink", "lasair", "antares"] },
+          "broker": { "enum": ["alerce", "fink", "lasair", "antares", "pittgoogle"] },
           "label": { "enum": ["sn", "agn", "variable", "nuclear", "moving", "unknown"], "description": "Normalised class." },
           "raw": { "type": "string", "description": "The broker's own label, untouched." },
           "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },

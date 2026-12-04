@@ -1,0 +1,26 @@
+{
+  "supernnova": [
+    {"diaObjectId": 1001, "predicted_class": 0, "prob_class0": 0.91, "prob_class1": 0.09},
+    {"diaObjectId": 1002, "predicted_class": 1, "prob_class0": 0.2, "prob_class1": 0.8},
+    {"diaObjectId": 1003, "predicted_class": null, "prob_class0": null, "prob_class1": null},
+    {"diaObjectId": 1004, "predicted_class": null, "prob_class0": null, "prob_class1": null}
+  ],
+  "upsilon": [
+    {
+      "diaObjectId": 1001, "u_label": null, "u_probability": null, "g_label": "RRL_ab", "g_probability": 0.6, "r_label": "CEPH_F",
+      "r_probability": 0.85, "i_label": "NonVar", "i_probability": 0.4, "z_label": null, "z_probability": null, "y_label": null, "y_probability": null
+    },
+    {
+      "diaObjectId": 1002, "u_label": null, "u_probability": null, "g_label": null, "g_probability": null, "r_label": "NonVar",
+      "r_probability": 0.7, "i_label": null, "i_probability": null, "z_label": null, "z_probability": null, "y_label": null, "y_probability": null
+    },
+    {
+      "diaObjectId": 1003, "u_label": null, "u_probability": null, "g_label": null, "g_probability": null, "r_label": null,
+      "r_probability": null, "i_label": null, "i_probability": null, "z_label": null, "z_probability": null, "y_label": null, "y_probability": null
+    },
+    {
+      "diaObjectId": 1004, "u_label": null, "u_probability": null, "g_label": null, "g_probability": null, "r_label": null,
+      "r_probability": null, "i_label": null, "i_probability": null, "z_label": "QSO_like", "z_probability": 0.66, "y_label": null, "y_probability": null
+    }
+  ]
+}

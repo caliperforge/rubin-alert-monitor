@@ -60,6 +60,7 @@ def test_shares_per_bucket_match_hand_count(tmp_path):
             ">200": NONE,
         },
         "antares": dict.fromkeys(("0-7", "8-30", "31-100", "101-200", ">200"), NONE),
+        "pittgoogle": dict.fromkeys(("0-7", "8-30", "31-100", "101-200", ">200"), NONE),
     }
 
 
@@ -92,6 +93,7 @@ def test_thrown_away_share_of_sn_truths_matches_hand_count(tmp_path):
         },
         "lasair": dict.fromkeys(("0-7", "8-30", "31-100", "101-200", ">200"), NO_SN),
         "antares": dict.fromkeys(("0-7", "8-30", "31-100", "101-200", ">200"), NO_SN),
+        "pittgoogle": dict.fromkeys(("0-7", "8-30", "31-100", "101-200", ">200"), NO_SN),
     }
 
 
@@ -102,6 +104,6 @@ def test_written_file_has_fixed_fields(tmp_path):
     assert set(written) == {"date", "tns_date", "left_out", "brokers", "thrown_away"}
     assert (written["date"], written["tns_date"]) == ("2026-12-03", "2026-12-02")
     assert {b: [list(v) for v in buckets.values()] for b, buckets in written["brokers"].items()} == {
-        b: [["n", "right", "unknown"]] * 5 for b in ("fink", "alerce", "lasair", "antares")
+        b: [["n", "right", "unknown"]] * 5 for b in ("fink", "alerce", "lasair", "antares", "pittgoogle")
     }
-    assert [list(buckets) for buckets in written["brokers"].values()] == [["0-7", "8-30", "31-100", "101-200", ">200"]] * 4
+    assert [list(buckets) for buckets in written["brokers"].values()] == [["0-7", "8-30", "31-100", "101-200", ">200"]] * 5

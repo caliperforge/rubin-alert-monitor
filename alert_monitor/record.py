@@ -59,3 +59,13 @@ def from_antares(locus: dict, at: str) -> dict:
         "antares", p["survey"]["lsst"]["dia_object_id"][0], locus["ra"], locus["dec"], p["oldest_alert_observation_time"],
         p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at},
     )
+
+
+def from_pittgoogle(ours: dict, picks: list[tuple[str, float]], at: str) -> dict:
+    return {
+        **ours,
+        "source": "pittgoogle",
+        "labels": [
+            {"broker": "pittgoogle", "label": normalise("pittgoogle", raw), "raw": raw, "score": score, "at": at} for raw, score in picks
+        ],
+    }
