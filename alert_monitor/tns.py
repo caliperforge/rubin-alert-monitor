@@ -12,7 +12,7 @@ from alert_monitor import ingest
 URL = "https://www.wis-tns.org/sites/default/files/tns_public_objects/"
 MARKER = 'tns_marker{"tns_id":0,"type":"guest","name":"caliperforge rubin-alert-monitor"}'
 OUT = Path("data/tns/objects.csv")
-COLUMNS = ["name", "ra", "dec", "type", "redshift", "discoverydate", "lastmodified"]
+COLUMNS = ["name", "ra", "dec", "type", "redshift", "discoverydate", "lastmodified", "reporting_group", "source_group"]
 
 
 def fetch(name: str, columns: list[str] = COLUMNS) -> list[dict] | None:

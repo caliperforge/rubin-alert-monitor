@@ -26,3 +26,15 @@ def test_gcp_key_written_for_ingest_all_and_removed_always(tmp_path):
     assert (tmp_path / "gcp-rubin-key.json").read_text() == env["GCP_RUBIN_KEY"]
     subprocess.run(["bash", "-ec", remove["run"]], env=env, check=True)
     assert not (tmp_path / "gcp-rubin-key.json").exists()
+
+
+def test_truthfirst_follows_tns_and_fails_the_run_after_commit():
+    truthfirst = NAMED["truthfirst"]
+    tns = next(s for s in STEPS if s.get("run") == "uv run python -m alert_monitor.tns")
+    assert STEPS.index(tns) + 1 == STEPS.index(truthfirst)
+    assert truthfirst["run"] == "uv run python -m alert_monitor.truthfirst"
+    assert truthfirst["env"] == NAMED["ingest_all"]["env"]
+    assert truthfirst["continue-on-error"] is True
+    commit = next(s for s in STEPS if "git push" in s.get("run", ""))
+    assert " data/truthfirst " in commit["run"]
+    assert STEPS[STEPS.index(commit) + 1]["if"] == "steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure'"

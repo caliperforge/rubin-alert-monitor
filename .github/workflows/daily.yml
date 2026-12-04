@@ -27,6 +27,13 @@ jobs:
           GOOGLE_CLOUD_PROJECT: caliperforge-rubin
         continue-on-error: true
       - run: uv run python -m alert_monitor.tns
+      - id: truthfirst
+        run: uv run python -m alert_monitor.truthfirst
+        env:
+          LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-rubin-key.json
+          GOOGLE_CLOUD_PROJECT: caliperforge-rubin
+        continue-on-error: true
       - run: uv run python -m alert_monitor.truth
       - run: uv run python -m alert_monitor.scores
       - run: uv run python -m alert_monitor.checks.labels
@@ -39,10 +46,10 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/snapshots data/objects results data/views.json data/points.json data/hosts.json data/tns data/truth.json data/scores.json
+          git add data/snapshots data/objects results data/views.json data/points.json data/hosts.json data/tns data/truthfirst data/truth.json data/scores.json
           git diff --cached --quiet || git commit -m "daily: $(date -u +%F)"
           git push
-      - if: steps.ingest_all.outcome == 'failure'
+      - if: steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure'
         run: exit 1
       - name: remove gcp key
         if: always()
