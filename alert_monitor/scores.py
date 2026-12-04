@@ -1,5 +1,4 @@
 import csv
-import gzip
 import json
 from collections import Counter
 from math import inf
@@ -34,20 +33,23 @@ def _thrown_away(c: Counter) -> dict:
     return {"sn_n": n, "thrown_away_n": k, "thrown_away": k / n if n else None}
 
 
-def build(truth_json: Path = TRUTH, objects: Path = truth.OBJECTS, tns_csv: Path = tns.OUT) -> dict:
+def build(
+    truth_json: Path = TRUTH, objects: Path = truth.OBJECTS, tns_csv: Path = tns.OUT, truthfirst: Path = truth.TRUTHFIRST
+) -> dict:
     days = sorted(objects.glob("*.jsonl.gz"))
     if not days:
         raise FileNotFoundError(f"no *.jsonl.gz in {objects}")
-    records = {r["id"]: r for r in map(json.loads, gzip.decompress(days[-1].read_bytes()).decode().splitlines())}
+    records = {source: {r["id"]: r for r in truth._newest(folder)} for source, folder in (("fields", objects), ("pull", truthfirst))}
     tally = {broker: {name: Counter() for name, _, _ in BUCKETS} for broker in labels.TABLE if broker != "tns"}
-    left_out = Counter()
+    left_out, counted = Counter(), Counter()
     for row in json.loads(truth_json.read_text()):
         if row["type"] == "none":
             continue
+        counted[row["from"]] += 1
         if (cls := labels.normalise("tns", row["type"])) == "unknown":
             left_out[row["type"]] += 1
             continue
-        record = records[row["id"]]
+        record = records[row["from"]][row["id"]]
         latest = {}
         for label in sorted(record["labels"], key=lambda label: label["at"]):
             latest[label["broker"]] = label
@@ -62,6 +64,7 @@ def build(truth_json: Path = TRUTH, objects: Path = truth.OBJECTS, tns_csv: Path
         "left_out": dict(left_out),
         "brokers": {broker: {name: _shares(c) for name, c in buckets.items()} for broker, buckets in tally.items()},
         "thrown_away": {broker: {name: _thrown_away(c) for name, c in buckets.items()} for broker, buckets in tally.items()},
+        "truth": {"n": counted["fields"] + counted["pull"], "fields": counted["fields"], "pull": counted["pull"]},
     }
 
 

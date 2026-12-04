@@ -99,6 +99,18 @@ The table at the end of `results/label_sanity.md` compares each of today's share
 
 After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids> new, lasair <new_ids> new, antares <new_ids> new, pittgoogle <new_ids> new`, followed by `; stale 3 days: <brokers>` naming each broker stale today and in the two previous headers while another broker's `newest` moved, then `; behind: <broker> <behind_days> d, …` naming each broker with `behind`, then `; failing: <broker> (<why>), …` naming each broker with errors and no rows, where `<why>` is the HTTP status or the exception name. A stale day alone may mean Rubin did not visit the seven fields that night. A broker stale 3 days while another moves is the sign of a stopped feed. The run then exits 1 when any broker is `error`, or is `suspect` today and in the previous header; the daily workflow still commits the day and then fails.
 
+## Truth-first pull
+
+`uv run python -m alert_monitor.truthfirst` reads the TNS public objects file, `tns_public_objects.csv.zip`, and keeps its Rubin rows: those whose `reporting_group` or `source_group` is `Rubin`. It asks Fink, ALeRCE, ANTARES and Lasair for every object within 2 arcsec of each row's position. Every classified object is asked every day. Unclassified objects go newest first, in batches of `UNCLASSIFIED` (500) per broker, each broker resuming at the previous header's `next`. Pitt-Google is then asked for the Rubin ids the others found. The merged records, far records marked `via: "tns"`, go to `data/truthfirst/<YYYY-MM-DD>.jsonl.gz`, and the header to `data/truthfirst/<YYYY-MM-DD>.header.json`:
+
+```
+{"date": "<YYYY-MM-DD>", "classified", "unclassified", "brokers": {"fink" | "alerce" | "antares" | "lasair": {"asked", "found", "calls", "stop", "next", "cycle_days"}, "pittgoogle": {"asked", "found", "calls", "stop"}}}
+```
+
+`classified` and `unclassified` count the Rubin rows of each kind. `asked` counts the positions asked, or for Pitt-Google the Rubin ids, `found` those that returned records, and `calls` the fetches. `stop` holds the limit hit, with Lasair stopping at `100 calls an hour spent`, or the exception that ended that broker's batch, as `"<ExceptionName>: <message>"`, or `null`. `next` is the first unclassified name the next run asks, or `null` at the end of the list. `cycle_days` is the days one full pass of the unclassified list takes.
+
+`alert_monitor/truth.py` matches the newest objects day and the newest truth-first day to TNS, and each `data/truth.json` row carries `from`: `fields` or `pull`. A pulled object whose TNS name a field object already carries counts once, as `fields`. `data/scores.json` carries `truth`: `n`, the classified truth rows, split into `fields` and `pull`.
+
 ## Running
 
 - `uv run pytest` runs the offline tests.
@@ -106,6 +118,7 @@ After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids
 - `uv run python -m alert_monitor.ingest` writes today's snapshot.
 - `uv run python -m alert_monitor.ingest_all` writes today's merged objects and header.
 - `uv run python -m alert_monitor.ingest_all --backfill` does the same, filling each recorded ALeRCE gap and fetching each other whole ALeRCE cone without the page cap.
+- `uv run python -m alert_monitor.truthfirst` writes today's truth-first records and header.
 - `uv run python -m alert_monitor.checks.labels` runs the label checks on today's snapshot.
 - `uv run python -m alert_monitor.points` writes `data/points.json` from the newest objects day.
 - `uv run python -m alert_monitor.hosts --fields-cache ~/cf_work/rubin-hosts` adds host-galaxy redshifts for ids missing from `data/hosts.json`.

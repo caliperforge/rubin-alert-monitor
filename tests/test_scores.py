@@ -22,18 +22,29 @@ ROWS = [
 ]
 
 
-def fixture(tmp_path, rows=ROWS):
-    folder = tmp_path / "objects"
+def day(folder, rows):
     folder.mkdir()
     lines = [json.dumps({"id": i, "days_watched": d, "labels": ls}) for i, _, d, ls in rows]
     (folder / "2026-12-03.jsonl.gz").write_bytes(gzip.compress("\n".join(lines).encode()))
+    return folder
+
+
+def fixture(tmp_path, rows=ROWS, pulled=()):
     truth_json = tmp_path / "truth.json"
-    truth_json.write_text(json.dumps([{"id": i, "tns": "2026x", "type": t, "sep": 0.1, "days": 1.0} for i, t, _, _ in rows]))
+    truth_json.write_text(
+        json.dumps(
+            [
+                {"id": i, "tns": "2026x", "type": t, "sep": 0.1, "days": 1.0, "from": source}
+                for source, rs in (("fields", rows), ("pull", pulled))
+                for i, t, _, _ in rs
+            ]
+        )
+    )
     tns_csv = tmp_path / "objects.csv"
     tns_csv.write_text(
         ",".join(tns.COLUMNS) + "\n2026a,1,2,SN Ia,,2026-11-30,2026-12-02 12:00:00\n2026b,1,2,,,2026-11-29,2026-11-30 01:00:00\n"
     )
-    return scores.build(truth_json, folder, tns_csv)
+    return scores.build(truth_json, day(tmp_path / "objects", rows), tns_csv, day(tmp_path / "truthfirst", pulled))
 
 
 def test_shares_per_bucket_match_hand_count(tmp_path):
@@ -97,11 +108,18 @@ def test_thrown_away_share_of_sn_truths_matches_hand_count(tmp_path):
     }
 
 
+def test_truth_counts_fields_and_pull(tmp_path):
+    pulled = [("p0", "SN Ia", 150.0, [label("antares", "sn")]), ("p1", "none", 3.0, [label("antares", "sn")])]
+    scored = fixture(tmp_path, pulled=pulled)
+    assert scored["truth"] == {"n": 6, "fields": 5, "pull": 1}
+    assert scored["brokers"]["antares"]["101-200"] == {"n": 1, "right": 1.0, "unknown": 0.0}
+
+
 def test_written_file_has_fixed_fields(tmp_path):
     out = tmp_path / "scores.json"
     scores.write(fixture(tmp_path), out)
     written = json.loads(out.read_text())
-    assert set(written) == {"date", "tns_date", "left_out", "brokers", "thrown_away"}
+    assert set(written) == {"date", "tns_date", "left_out", "brokers", "thrown_away", "truth"}
     assert (written["date"], written["tns_date"]) == ("2026-12-03", "2026-12-02")
     assert {b: [list(v) for v in buckets.values()] for b, buckets in written["brokers"].items()} == {
         b: [["n", "right", "unknown"]] * 5 for b in ("fink", "alerce", "lasair", "antares", "pittgoogle")
