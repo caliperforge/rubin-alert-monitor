@@ -8,13 +8,14 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from alert_monitor import ingest, labels, merge
-from alert_monitor.sources import alerce, fink, lasair
+from alert_monitor.sources import alerce, antares, fink, lasair
 
 SCHEMA = json.loads((Path(__file__).parents[1] / "tests" / "fixtures" / "sky-schema" / "object.json").read_text())
 SOURCES = {
     "fink": (fink.records, ingest.fetch_field),
     "alerce": (alerce.records, alerce.fetch_field),
     "lasair": (lasair.records, lasair.fetch),
+    "antares": (antares.records, antares.fetch),
 }
 
 

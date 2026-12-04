@@ -10,12 +10,13 @@ import pytest
 from astropy.time import Time
 from jsonschema import ValidationError
 
-from alert_monitor import ingest, ingest_all, labels, merge
-from alert_monitor.sources import alerce, fink
+from alert_monitor import ingest, ingest_all, labels, merge, views
+from alert_monitor.sources import alerce, antares, fink
 
 ROOT = Path(__file__).parents[1]
 CONESEARCH = json.loads((ROOT / "tests" / "fixtures" / "conesearch.json").read_text())
 ALERCE = json.loads((ROOT / "tests" / "fixtures" / "alerce_field.json").read_text())
+LOCI = json.loads((ROOT / "tests" / "fixtures" / "antares_loci.json").read_text())
 CONFIG = ingest.load_config()
 FIELDS = CONFIG["fields"]
 AT = "2026-11-07T06:00:00Z"
@@ -92,6 +93,36 @@ def test_failing_broker_recorded_other_writes(tmp_path):
         "behind": False,
         "status": "error",
     }
+
+
+def test_antares_entry_in_header_and_tile_in_view(tmp_path):
+    calls = []
+
+    def first_field(query, limit):
+        calls.append(query)
+        return LOCI if len(calls) == 1 else []
+
+    out = tmp_path / "objects"
+    sanity = tmp_path / "label_sanity.jsonl"
+    sanity.write_text("")
+    ingest_all.run(CONFIG, AT, out, {**sources(), "antares": (antares.records, first_field)})
+    entry = header(out)["brokers"]["antares"]
+    assert (entry["rows"], entry["errors"], entry["calls"], entry["status"]) == (len(LOCI), [], len(FIELDS), "ok")
+    assert views.build(out, sanity)["tiles"]["antares"] == views.tile(entry)
+    assert list(ingest_all.SOURCES) == ["fink", "alerce", "lasair", "antares"]
+
+
+def test_failing_antares_recorded_others_write(tmp_path):
+    def refused(query, limit):
+        raise ConnectionError("refused")
+
+    out = tmp_path / "objects"
+    with pytest.raises(SystemExit, match="^1$"):
+        ingest_all.run(CONFIG, AT, out, {**sources(), "antares": (antares.records, refused)})
+    lines = gzip.decompress((out / "2026-11-07.jsonl.gz").read_bytes()).decode().splitlines()
+    assert [json.loads(line) for line in lines] == merge.merge(records() + list(alerce.records(CONFIG, AT, fetch=alerce_replay)))
+    entry = header(out)["brokers"]["antares"]
+    assert (entry["errors"], entry["status"]) == (["ConnectionError: refused"], "error")
 
 
 def test_all_brokers_failing_raises_and_writes_nothing(tmp_path):
