@@ -1,3 +1,5 @@
+import json
+
 from astropy.time import Time
 
 from alert_monitor.labels import TABLE, normalise
@@ -46,4 +48,14 @@ def from_lasair(row: dict, at: str) -> dict:
         "lasair", row["diaObjectId"], row["ra"], row["decl"], row["firstDiaSourceMjdTai"], row["lastDiaSourceMjdTai"],
         row["nDiaSources"],
         {"label": normalise("lasair", row["classification"]), "raw": row["classification"], "score": None, "at": at},
+    )
+
+
+def from_antares(locus: dict, at: str) -> dict:
+    p = locus["properties"]
+    label = next((c for tag in locus["tags"] if (c := normalise("antares", tag)) != "unknown"), "unknown")
+    raw = json.dumps({"tags": locus["tags"], "anomaly_type": p.get("anomaly_type")})
+    return _far(
+        "antares", p["survey"]["lsst"]["dia_object_id"][0], locus["ra"], locus["dec"], p["oldest_alert_observation_time"],
+        p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at},
     )

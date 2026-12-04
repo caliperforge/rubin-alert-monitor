@@ -10,6 +10,12 @@ PARENT = {
         "SN": "sn", "Possible Supernova": "sn", "NT": "nuclear", "Nuclear Transient": "nuclear", "AGN": "agn",
         "Active Galaxy": "agn", "VS": "variable", "CV": "variable", "BS": "variable", "ORPHAN": "unknown", "UNCLEAR": "unknown",
     },
+    "antares": {
+        "high_snr": "unknown", "siena_mag_coord_cut": "unknown", "lsst_scimma_quality_transient": "unknown", "extragalactic": "unknown",
+        "in_LSSTDDF": "unknown", "lc_feature_extractor": "unknown", "iso_forest_anomaly_detection": "unknown",
+        "uniform_random_sample": "unknown", "lantern_xgboost_t2.0.7_c0.95": "unknown", "matheson_extreme_vpdf": "variable",
+        "dimmers": "variable", "high_flux_ratio_wrt_nn": "unknown",
+    },
     "tns": {
         "SN": "sn", "SN Ia": "sn", "SN Ia-91T-like": "sn", "SN Ia-91bg-like": "sn", "SN Ia-CSM": "sn", "SN Ia-pec": "sn",
         "SN Iax[02cx-like]": "sn", "SN Ib": "sn", "SN Ib-pec": "sn", "SN Ibn": "sn", "SN Ib/c": "sn", "SN Ic": "sn", "SN Ic-BL": "sn",
