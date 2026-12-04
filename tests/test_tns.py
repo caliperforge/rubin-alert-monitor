@@ -54,6 +54,14 @@ def test_delta_replaces_one_row_and_adds_one(tmp_path, seen):
     assert out.read_text().splitlines() == [HEADER, KEPT, ABC, XYZ]
 
 
+def test_fetch_keeps_extra_columns(seen):
+    plain = tns.fetch("tns_public_objects.csv.zip")
+    extra = tns.fetch("tns_public_objects.csv.zip", [*tns.COLUMNS, "internal_names"])
+    assert plain and extra
+    assert list(plain[0]) == tns.COLUMNS
+    assert [r["internal_names"] for r in extra] == ["LSST-1", "ZTF26aaa"]
+
+
 @pytest.mark.parametrize("code", [403, 404])
 def test_http_error_keeps_file(monkeypatch, tmp_path, capsys, code):
     def urlopen(req, timeout):

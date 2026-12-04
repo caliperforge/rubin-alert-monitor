@@ -15,7 +15,7 @@ OUT = Path("data/tns/objects.csv")
 COLUMNS = ["name", "ra", "dec", "type", "redshift", "discoverydate", "lastmodified"]
 
 
-def fetch(name: str) -> list[dict] | None:
+def fetch(name: str, columns: list[str] = COLUMNS) -> list[dict] | None:
     req = Request(URL + name, headers={"User-Agent": MARKER})
     try:
         with urlopen(req, timeout=ingest.TIMEOUT) as resp:
@@ -26,7 +26,7 @@ def fetch(name: str) -> list[dict] | None:
     with zipfile.ZipFile(io.BytesIO(body)) as zf:
         text = zf.read(zf.namelist()[0]).decode()
     rows = csv.DictReader(io.StringIO(text.split("\n", 1)[1]))
-    return [{c: row["declination" if c == "dec" else c] for c in COLUMNS} for row in rows]
+    return [{c: row["declination" if c == "dec" else c] for c in columns} for row in rows]
 
 
 def update(out: Path = OUT, day: date | None = None) -> None:
