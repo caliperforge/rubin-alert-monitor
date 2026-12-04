@@ -47,11 +47,12 @@ def from_alerce(row: dict, at: str, via: str | None = None) -> dict:
     )
 
 
-def from_lasair(row: dict, at: str) -> dict:
+def from_lasair(row: dict, at: str, via: str | None = None) -> dict:
     return _far(
         "lasair", row["diaObjectId"], row["ra"], row["decl"], row["firstDiaSourceMjdTai"], row["lastDiaSourceMjdTai"],
         row["nDiaSources"],
         {"label": normalise("lasair", row["classification"]), "raw": row["classification"], "score": None, "at": at},
+        via,
     )
 
 

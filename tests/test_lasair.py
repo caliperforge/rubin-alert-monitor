@@ -3,6 +3,7 @@ import json
 import ssl
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
+from math import cos, radians
 from pathlib import Path
 from urllib.error import URLError
 
@@ -135,6 +136,46 @@ def test_window_starts_at_stored_last_run(tmp_path, token):
     calls = []
     run(tmp_path, replay(calls), 61340.5, exits=False)
     assert calls[0][1]["conditions"].endswith(" AND lastDiaSourceMjdTai > 61340.5")
+
+
+def test_cone_gives_tns_far_records(token, valid):
+    calls = []
+    got = list(lasair.cone(58.9, -49.32, 2, AT, fetch=replay(calls)))
+    r = 2 / 3600
+    dra = r / cos(radians(-49.32))
+    conditions = f"decl BETWEEN {-49.32 - r} AND {-49.32 + r} AND ra BETWEEN {58.9 - dra} AND {58.9 + dra}"
+    assert calls[0] == ("query/", {"selected": lasair.SELECTED, "tables": "objects", "conditions": conditions, "limit": CONFIG["n"]})
+    assert [p["objectIds"].split(",") for _, p in calls[1:]] == [IDS[:10], IDS[10:20], IDS[20:]]
+    assert [rec["id"] for rec in got] == IDS
+    for rec in got:
+        assert rec["via"] == "tns"
+        valid(rec)
+
+
+@pytest.mark.parametrize(("spent", "sent", "queries", "positions"), [(0, 100, 25, 25), (98, 2, 1, 0)])
+def test_batch_stops_before_the_101st_call_an_hour(token, spent, sent, queries, positions):
+    calls = []
+    got, reason = lasair.batch([(10.0 + i, 0.0) for i in range(30)], 2, AT, fetch=replay(calls), spent=spent)
+    assert len(calls) == sent
+    assert [e for e, _ in calls].count("query/") == queries
+    assert [r["id"] for r in got] == IDS * positions
+    assert all(r["via"] == "tns" for r in got)
+    assert reason == "100 calls an hour spent"
+
+
+def test_batch_without_token_sends_nothing(monkeypatch):
+    monkeypatch.delenv("LASAIR_LSST_TOKEN", raising=False)
+    calls = []
+    assert lasair.batch([(58.9, -49.32)], 2, AT, fetch=replay(calls)) == ([], "no token")
+    assert calls == []
+
+
+def test_batch_inside_budget_returns_every_record(token):
+    calls = []
+    got, reason = lasair.batch([(10.0, 0.0), (11.0, 0.0), (12.0, 0.0)], 2, AT, fetch=replay(calls))
+    assert [r["id"] for r in got] == IDS * 3
+    assert len(calls) == 12
+    assert reason is None
 
 
 @pytest.mark.live

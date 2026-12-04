@@ -12,6 +12,7 @@ from alert_monitor import ingest, record
 
 HOST = "https://api.lasair.lsst.ac.uk/api/"
 SELECTED = "diaObjectId,ra,decl,nDiaSources,firstDiaSourceMjdTai,lastDiaSourceMjdTai"
+HOURLY = 100
 
 
 class Skipped(Exception):
@@ -58,13 +59,46 @@ def records(config: dict, at: str, fetch=fetch):
             f"decl BETWEEN {dec - r} AND {dec + r} AND ra BETWEEN {ra - dra} AND {ra + dra}"
             f" AND lastDiaSourceMjdTai > {since}"
         )
-        query = {"selected": SELECTED, "tables": "objects", "conditions": conditions, "limit": config["n"]}
-        rows = fetch("query/", query, token)
-        if not isinstance(rows, list):
-            raise ValueError(f"expected a JSON list, got {type(rows).__name__}")  # noqa: TRY004
-        for i in range(0, len(rows), 10):
-            batch = rows[i : i + 10]
-            ids = [str(row["diaObjectId"]) for row in batch]
-            classes = fetch("sherlock/object/", {"objectIds": ",".join(ids), "lite": "true"}, token)
-            for oid, row in zip(ids, batch, strict=True):
-                yield record.from_lasair({**row, "classification": classes[oid]["classifications"][oid][0]}, at)
+        yield from pull(conditions, config["n"], token, at, fetch, None)
+
+
+def pull(conditions: str, limit: int, token: str, at: str, fetch, via: str | None):
+    query = {"selected": SELECTED, "tables": "objects", "conditions": conditions, "limit": limit}
+    rows = fetch("query/", query, token)
+    if not isinstance(rows, list):
+        raise ValueError(f"expected a JSON list, got {type(rows).__name__}")  # noqa: TRY004
+    for i in range(0, len(rows), 10):
+        batch = rows[i : i + 10]
+        ids = [str(row["diaObjectId"]) for row in batch]
+        classes = fetch("sherlock/object/", {"objectIds": ",".join(ids), "lite": "true"}, token)
+        for oid, row in zip(ids, batch, strict=True):
+            yield record.from_lasair({**row, "classification": classes[oid]["classifications"][oid][0]}, at, via)
+
+
+def cone(ra: float, dec: float, radius: float, at: str, fetch=fetch):
+    token = os.environ.get("LASAIR_LSST_TOKEN")
+    if not token:
+        raise Skipped("no token")
+    r = radius / 3600
+    dra = r / cos(radians(dec))
+    conditions = f"decl BETWEEN {dec - r} AND {dec + r} AND ra BETWEEN {ra - dra} AND {ra + dra}"
+    yield from pull(conditions, ingest.load_config()["n"], token, at, fetch, "tns")
+
+
+def batch(positions: list[tuple[float, float]], radius: float, at: str, fetch=fetch, spent: int = 0) -> tuple[list[dict], str | None]:
+    calls = spent
+
+    def counted(endpoint: str, params: dict, token: str):
+        nonlocal calls
+        if calls >= HOURLY:
+            raise Skipped(f"{HOURLY} calls an hour spent")
+        calls += 1
+        return fetch(endpoint, params, token)
+
+    found = []
+    try:
+        for ra, dec in positions:
+            found.extend(list(cone(ra, dec, radius, at, fetch=counted)))
+    except Skipped as exc:
+        return found, str(exc)
+    return found, None
