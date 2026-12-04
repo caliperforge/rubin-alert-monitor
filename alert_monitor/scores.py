@@ -29,6 +29,11 @@ def _shares(c: Counter) -> dict:
     return {"n": n, "right": c["right"] / n if n else None, "unknown": c["unknown"] / n if n else None}
 
 
+def _thrown_away(c: Counter) -> dict:
+    n, k = c["sn_n"], c["thrown_away_n"]
+    return {"sn_n": n, "thrown_away_n": k, "thrown_away": k / n if n else None}
+
+
 def build(truth_json: Path = TRUTH, objects: Path = truth.OBJECTS, tns_csv: Path = tns.OUT) -> dict:
     days = sorted(objects.glob("*.jsonl.gz"))
     if not days:
@@ -45,15 +50,18 @@ def build(truth_json: Path = TRUTH, objects: Path = truth.OBJECTS, tns_csv: Path
         record = records[row["id"]]
         latest = {}
         for label in sorted(record["labels"], key=lambda label: label["at"]):
-            latest[label["broker"]] = label["label"]
+            latest[label["broker"]] = label
         for broker, label in latest.items():
             c = tally[broker][_bucket(record["days_watched"])]
-            c.update(n=1, right=label == cls, unknown=label == "unknown")
+            c.update(n=1, right=label["label"] == cls, unknown=label["label"] == "unknown")
+            if cls == "sn":
+                c.update(sn_n=1, thrown_away_n=label["label"] == "moving" or (broker == "alerce" and label["raw"] == "bogus"))
     return {
         "date": days[-1].name.removesuffix(".jsonl.gz"),
         "tns_date": _tns_date(tns_csv),
         "left_out": dict(left_out),
         "brokers": {broker: {name: _shares(c) for name, c in buckets.items()} for broker, buckets in tally.items()},
+        "thrown_away": {broker: {name: _thrown_away(c) for name, c in buckets.items()} for broker, buckets in tally.items()},
     }
 
 

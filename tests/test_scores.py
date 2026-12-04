@@ -5,21 +5,24 @@ from alert_monitor import scores, tns
 
 T1, T2 = "2026-12-01T00:00:00", "2026-12-02T00:00:00"
 NONE = {"n": 0, "right": None, "unknown": None}
+NO_SN = {"sn_n": 0, "thrown_away_n": 0, "thrown_away": None}
 
 
-def label(broker, coarse, at=T1):
-    return {"broker": broker, "label": coarse, "raw": coarse, "score": None, "at": at}
+def label(broker, coarse, at=T1, raw=None):
+    return {"broker": broker, "label": coarse, "raw": raw or coarse, "score": None, "at": at}
 
 
-def fixture(tmp_path):
-    rows = [
-        ("o0", "SN Ia", 3.9, [label("fink", "sn"), label("fink", "unknown", T2), label("alerce", "sn"), label("lasair", "nuclear")]),
-        ("o1", "SN II", 7.5, [label("fink", "sn", T2), label("fink", "unknown"), label("alerce", "nuclear")]),
-        ("o2", "AGN", 45.0, [label("fink", "agn"), label("alerce", "agn"), label("lasair", "unknown")]),
-        ("o3", "CV", 250.0, [label("fink", "variable"), label("alerce", "sn")]),
-        ("o4", "TDE", 3.0, [label("fink", "sn"), label("alerce", "sn"), label("lasair", "sn")]),
-        ("o5", "none", 3.0, [label("fink", "sn"), label("alerce", "sn"), label("lasair", "sn")]),
-    ]
+ROWS = [
+    ("o0", "SN Ia", 3.9, [label("fink", "sn"), label("fink", "unknown", T2), label("alerce", "sn"), label("lasair", "nuclear")]),
+    ("o1", "SN II", 7.5, [label("fink", "sn", T2), label("fink", "unknown"), label("alerce", "nuclear")]),
+    ("o2", "AGN", 45.0, [label("fink", "agn"), label("alerce", "agn"), label("lasair", "unknown")]),
+    ("o3", "CV", 250.0, [label("fink", "variable"), label("alerce", "sn")]),
+    ("o4", "TDE", 3.0, [label("fink", "sn"), label("alerce", "sn"), label("lasair", "sn")]),
+    ("o5", "none", 3.0, [label("fink", "sn"), label("alerce", "sn"), label("lasair", "sn")]),
+]
+
+
+def fixture(tmp_path, rows=ROWS):
     folder = tmp_path / "objects"
     folder.mkdir()
     lines = [json.dumps({"id": i, "days_watched": d, "labels": ls}) for i, _, d, ls in rows]
@@ -64,11 +67,39 @@ def test_unmapped_tns_class_is_left_out_and_counted(tmp_path):
     assert fixture(tmp_path)["left_out"] == {"TDE": 1}
 
 
+def test_thrown_away_share_of_sn_truths_matches_hand_count(tmp_path):
+    rows = [
+        ("s0", "SN Ia", 3.0, [label("fink", "moving", raw="is_sso"), label("alerce", "unknown", raw="bogus")]),
+        ("s1", "SN II", 5.0, [label("alerce", "unknown", raw="bogus"), label("alerce", "sn", T2, raw="SN")]),
+        ("s2", "SN Ic", 10.0, [label("alerce", "moving", raw="asteroid")]),
+        ("s3", "SN IIn", 50.0, [label("fink", "sn", raw="11"), label("alerce", "sn", raw="SN")]),
+        ("a0", "AGN", 2.0, [label("fink", "moving", raw="is_sso"), label("alerce", "unknown", raw="bogus")]),
+    ]
+    assert fixture(tmp_path, rows)["thrown_away"] == {
+        "fink": {
+            "0-7": {"sn_n": 1, "thrown_away_n": 1, "thrown_away": 1.0},
+            "8-30": NO_SN,
+            "31-100": {"sn_n": 1, "thrown_away_n": 0, "thrown_away": 0.0},
+            "101-200": NO_SN,
+            ">200": NO_SN,
+        },
+        "alerce": {
+            "0-7": {"sn_n": 2, "thrown_away_n": 1, "thrown_away": 0.5},
+            "8-30": {"sn_n": 1, "thrown_away_n": 1, "thrown_away": 1.0},
+            "31-100": {"sn_n": 1, "thrown_away_n": 0, "thrown_away": 0.0},
+            "101-200": NO_SN,
+            ">200": NO_SN,
+        },
+        "lasair": dict.fromkeys(("0-7", "8-30", "31-100", "101-200", ">200"), NO_SN),
+        "antares": dict.fromkeys(("0-7", "8-30", "31-100", "101-200", ">200"), NO_SN),
+    }
+
+
 def test_written_file_has_fixed_fields(tmp_path):
     out = tmp_path / "scores.json"
     scores.write(fixture(tmp_path), out)
     written = json.loads(out.read_text())
-    assert set(written) == {"date", "tns_date", "left_out", "brokers"}
+    assert set(written) == {"date", "tns_date", "left_out", "brokers", "thrown_away"}
     assert (written["date"], written["tns_date"]) == ("2026-12-03", "2026-12-02")
     assert {b: [list(v) for v in buckets.values()] for b, buckets in written["brokers"].items()} == {
         b: [["n", "right", "unknown"]] * 5 for b in ("fink", "alerce", "lasair", "antares")
