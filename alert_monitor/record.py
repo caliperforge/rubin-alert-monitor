@@ -6,6 +6,12 @@ from astropy.time import Time
 from alert_monitor.labels import TABLE, normalise
 
 BANDS = {6: "u", 1: "g", 2: "r", 3: "i", 4: "z", 5: "y"}
+FINK_KEYS = {
+    "r:templateInstrument": "template_instrument",
+    "r:mixedInstruments": "mixed_instruments",
+    "r:templateVersion": "template_version",
+    "r:reliability": "reliability",
+}
 
 
 def iso(mjd: float) -> str:
@@ -43,11 +49,14 @@ def from_fink(row: dict, at: str, via: str | None = None) -> dict:
     label = TABLE["fink"]["is_sso"] if row["f:is_sso"] else normalise("fink", raw)
     last = row["r:midpointMjdTai"]
     first = last if row["f:firstDiaSourceMjdTaiFink"] is None else row["f:firstDiaSourceMjdTaiFink"]
-    return _far(
-        "fink", row["r:diaObjectId"], row["r:ra"], row["r:dec"], first, last, row["r:nDiaSources"],
-        {"label": label, "raw": raw, "score": row["f:clf_cats_score"], "at": at}, via,
-        latest("fink", row["r:psfFlux"], row["r:band"], last) if "r:psfFlux" in row else None,
-    )
+    return {
+        **_far(
+            "fink", row["r:diaObjectId"], row["r:ra"], row["r:dec"], first, last, row["r:nDiaSources"],
+            {"label": label, "raw": raw, "score": row["f:clf_cats_score"], "at": at}, via,
+            latest("fink", row["r:psfFlux"], row["r:band"], last) if "r:psfFlux" in row else None,
+        ),
+        **{ours: row[theirs] for theirs, ours in FINK_KEYS.items() if theirs in row},
+    }
 
 
 def from_alerce(row: dict, at: str, via: str | None = None) -> dict:
