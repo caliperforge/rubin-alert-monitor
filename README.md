@@ -114,11 +114,11 @@ After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids
 
 ## Completeness
 
-`uv run python -m alert_monitor.completeness` reads `data/tns/objects.csv` and keeps the objects discovered since 2026-12-03, from any survey, in one of two areas: DECam, the box RA 308.5 to 331.5 and Dec 3.5 to 26.5, edges included (about 507 deg²), or LSSTCam, within `radius` of any of the seven fields other than DECam-320+15. It asks Fink, ALeRCE, ANTARES and Lasair for every object within 2 arcsec of each, one batch per broker, so Lasair's 100-calls-an-hour stop counts across all objects.
+`uv run python -m alert_monitor.completeness` reads `data/tns/objects.csv` and keeps the objects discovered from 2026-11-05, from any survey, in one of two areas: DECam, the box RA 308.5 to 331.5 and Dec 3.5 to 26.5, edges included (about 507 deg²), or LSSTCam, within `radius` of any of the seven fields other than DECam-320+15. It asks Fink, ALeRCE, ANTARES and Lasair for every object within 2 arcsec of each, one batch per broker, so Lasair's 100-calls-an-hour stop counts across all objects.
 
-`results/completeness.csv` holds one row per object: `name,ra,dec,discoverydate,type,area,alert,template_instrument,reliability,errors`. `alert` is `yes` when any broker returned records, `no` when every broker answered with none, and `unknown` otherwise. `template_instrument` is the distinct template instruments across all brokers' records, joined with `|`, and `reliability` the highest. `errors` lists `"<broker>: <stop>"` for each broker that left the object unanswered, joined with `; `.
+`results/completeness.csv` holds one row per object: `name,ra,dec,discoverydate,type,area,alert,template_instrument,reliability,errors`. Only records whose `t_last` is on or after 2026-12-03, when the DECam templates went live, count. `alert` is `yes` when any broker returned such records, `no` when every broker answered with none, and `unknown` otherwise. `template_instrument` is the distinct template instruments across all brokers' records, joined with `|`, and `reliability` the highest. `errors` lists `"<broker>: <stop>"` for each broker that left the object unanswered, joined with `; `.
 
-`results/completeness.md` states both areas, then counts objects, alerts, no alert and unknown per area, overall and per TNS type. `share` is alerts / (alerts + no alert), left blank under 20 objects or when no object was answered.
+`results/completeness.md` states both areas, then counts objects, alerts, no alert and unknown per area: overall, for those discovered before 2026-12-03 and from 2026-12-03, and per TNS type. `share` is alerts / (alerts + no alert), left blank under 20 objects or when no object was answered.
 
 ## Running
 
