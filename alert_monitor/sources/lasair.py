@@ -19,6 +19,10 @@ class Skipped(Exception):
     pass
 
 
+class NoRows(Exception):
+    pass
+
+
 def fetch(endpoint: str, params: dict, token: str):
     req = Request(HOST + endpoint, data=urlencode(params).encode(), headers={"Authorization": f"Token {token}"}, method="POST")
     try:
@@ -41,7 +45,7 @@ def mjd(at: str) -> float:
 def watermark(rows: int, config: dict, failed: bool, at: str) -> dict:
     return {
         "last_run": config.get("last_run") if failed else mjd(at),
-        **({"empty": "error" if failed else "no_rows_in_window"} if rows == 0 else {}),
+        **({"empty": "error"} if rows == 0 else {}),
     }
 
 
@@ -53,13 +57,16 @@ def records(config: dict, at: str, fetch=fetch):
         raise Skipped("no token")
     r = config["radius"] / 3600
     since = mjd(at) - 7 if config.get("last_run") is None else config["last_run"]
+    found = 0
     for field in config["fields"]:
         ra, dec, dra = field["ra"], field["dec"], r / cos(radians(field["dec"]))
         conditions = (
             f"decl BETWEEN {dec - r} AND {dec + r} AND ra BETWEEN {ra - dra} AND {ra + dra}"
             f" AND lastDiaSourceMjdTai > {since}"
         )
-        yield from pull(conditions, config["n"], token, at, fetch, None)
+        found += yield from pull(conditions, config["n"], token, at, fetch, None)
+    if not found:
+        raise NoRows("every field query returned no rows")
 
 
 def pull(conditions: str, limit: int, token: str, at: str, fetch, via: str | None):
@@ -73,6 +80,7 @@ def pull(conditions: str, limit: int, token: str, at: str, fetch, via: str | Non
         classes = fetch("sherlock/object/", {"objectIds": ",".join(ids), "lite": "true"}, token)
         for oid, row in zip(ids, batch, strict=True):
             yield record.from_lasair({**row, "classification": classes[oid]["classifications"][oid][0]}, at, via)
+    return len(rows)
 
 
 def cone(ra: float, dec: float, radius: float, at: str, fetch=fetch):
