@@ -12,6 +12,12 @@ FINK_KEYS = {
     "r:templateVersion": "template_version",
     "r:reliability": "reliability",
 }
+ANTARES_KEYS = {
+    "lsst_diaSource_templateInstrument": "template_instrument",
+    "lsst_diaSource_mixedInstruments": "mixed_instruments",
+    "lsst_diaSource_templateVersion": "template_version",
+    "lsst_diaSource_reliability": "reliability",
+}
 
 
 def iso(mjd: float) -> str:
@@ -81,11 +87,15 @@ def from_antares(locus: dict, at: str, via: str | None = None) -> dict:
     p = locus["properties"]
     label = next((c for tag in locus["tags"] if (c := normalise("antares", tag)) != "unknown"), "unknown")
     raw = json.dumps({"tags": locus["tags"], "anomaly_type": p.get("anomaly_type")})
-    return _far(
-        "antares", p["survey"]["lsst"]["dia_object_id"][0], locus["ra"], locus["dec"], p["oldest_alert_observation_time"],
-        p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at}, via,
-        {"mag": p["newest_alert_magnitude"], "band": None, "mjd": p["newest_alert_observation_time"], "flux_njy": None, "broker": "antares"},
-    )
+    newest = max(locus.get("alerts", []), key=lambda a: a["mjd"], default={"properties": {}})["properties"]
+    return {
+        **_far(
+            "antares", p["survey"]["lsst"]["dia_object_id"][0], locus["ra"], locus["dec"], p["oldest_alert_observation_time"],
+            p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at}, via,
+            {"mag": p["newest_alert_magnitude"], "band": None, "mjd": p["newest_alert_observation_time"], "flux_njy": None, "broker": "antares"},
+        ),
+        **{ours: newest[theirs] for theirs, ours in ANTARES_KEYS.items() if theirs in newest},
+    }
 
 
 def from_pittgoogle(ours: dict, picks: list[tuple[str, float]], at: str) -> dict:

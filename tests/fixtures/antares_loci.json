@@ -3529,7 +3529,24 @@
         }
       },
       "eyoue_slsn_prefilter_status": "Rejected: too few valid measurements"
-    }
+    },
+    "alerts": [
+      {
+        "mjd": 61370.53672449989,
+        "properties": {
+          "lsst_diaSource_templateInstrument": "DECam",
+          "lsst_diaSource_mixedInstruments": false,
+          "lsst_diaSource_templateVersion": "v1",
+          "lsst_diaSource_reliability": 0.93
+        }
+      },
+      {
+        "mjd": 61049.31504067649,
+        "properties": {
+          "lsst_diaSource_templateInstrument": "LSSTCam"
+        }
+      }
+    ]
   },
   {
     "locus_id": "ANT2021hgoto",

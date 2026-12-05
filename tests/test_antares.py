@@ -44,6 +44,20 @@ def test_mapped_tag_is_label_raw_keeps_tags(tag, label):
     assert json.loads(got["raw"]) == {"tags": locus["tags"], "anomaly_type": locus["properties"].get("anomaly_type")}
 
 
+def test_newest_alert_carries_v11_2_fields(valid):
+    got = record.from_antares(next(locus for locus in LOCI if locus["locus_id"] == "ANT2026hokgddwwj7ce"), AT)
+    assert {k: got[k] for k in record.ANTARES_KEYS.values()} == {
+        "template_instrument": "DECam", "mixed_instruments": False, "template_version": "v1", "reliability": 0.93,
+    }
+    valid(got)
+
+
+def test_locus_without_alerts_has_no_v11_2_fields(valid):
+    got = record.from_antares(next(locus for locus in LOCI if "alerts" not in locus), AT)
+    assert got.keys().isdisjoint(record.ANTARES_KEYS.values())
+    valid(got)
+
+
 @pytest.mark.parametrize(
     ("window", "since"),
     [({}, lasair.mjd(AT) - 7), ({"last_run": None}, lasair.mjd(AT) - 7), ({"last_run": 61340.5}, 61340.5)],

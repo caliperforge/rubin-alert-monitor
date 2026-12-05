@@ -10,7 +10,10 @@ from alert_monitor.sources import lasair
 def fetch(query: dict, limit: int) -> list[dict]:
     # search's limit is the page size; it pages on through every match.
     return [
-        {"locus_id": locus.locus_id, "ra": locus.ra, "dec": locus.dec, "tags": locus.tags, "properties": locus.properties}
+        {
+            "locus_id": locus.locus_id, "ra": locus.ra, "dec": locus.dec, "tags": locus.tags, "properties": locus.properties,
+            "alerts": [{"mjd": a.mjd, "properties": a.properties} for a in locus.alerts],
+        }
         for locus in islice(search(query, limit), limit)
     ]
 
