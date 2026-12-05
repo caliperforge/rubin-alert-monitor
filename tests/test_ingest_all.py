@@ -225,6 +225,17 @@ def test_alerce_cap_marks_truncated(tmp_path):
     entry = header(out)["brokers"]["alerce"]
     assert entry["pages"]["150.1083,2.2336"] == 50
     assert entry["truncated"] is True
+    assert entry["errors"] == ["Truncated: 150.1083,2.2336 filled 50 pages"]
+    assert entry["status"] == "ok"
+
+
+def test_backfill_full_cone_adds_no_truncation_error(tmp_path):
+    def full(field, config):
+        return [{**ALERCE[0], "oid": f"cap{i}"} for i in range(50)] if field == FIELDS[0] else []
+
+    out = tmp_path / "objects"
+    ingest_all.run({**CONFIG, "n": 1}, AT, out, sources(alerce_fetch=full), backfill=True)
+    assert header(out)["brokers"]["alerce"]["errors"] == []
 
 
 def previous_headers(out):
@@ -340,7 +351,7 @@ def test_since_read_from_previous_day_header(tmp_path):
     out = tmp_path / "objects"
     previous_headers(out)
     ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=fetch))
-    assert [c.get("lastmjd", [None])[0] for c in configs] == [61350.0, 61360.0, *[None] * 5]
+    assert [c.get("lastmjd", [None])[0] for c in configs] == [61350.0, 61360.0, *[None] * 6]
     assert header(out)["brokers"]["alerce"]["lastmjd"] == {
         "150.1083,2.2336": max(61350.0, *(r["lastmjd"] for r in ALERCE)),
         "58.9,-49.32": 61360.0,
@@ -349,6 +360,7 @@ def test_since_read_from_previous_day_header(tmp_path):
         "63.6,-47.6": None,
         "35.575,-4.8167": None,
         "187.4446,8.0006": None,
+        "320.0,15.0": None,
     }
 
 
@@ -376,6 +388,7 @@ def test_capped_run_records_gap_in_header(tmp_path):
     entry = header(out)["brokers"]["alerce"]
     assert entry["gap"] == {"150.1083,2.2336": [61350.0, 61351.0]}
     assert entry["lastmjd"]["150.1083,2.2336"] == 61350.0
+    assert entry["errors"] == ["Truncated: 150.1083,2.2336 filled 400 pages"]
 
 
 def test_backfill_reads_previous_header_gap(tmp_path):
@@ -388,7 +401,7 @@ def test_backfill_reads_previous_header_gap(tmp_path):
     out = tmp_path / "objects"
     write_day(out, "2026-11-06", {"alerce": {"lastmjd": {"150.1083,2.2336": 61350.0}, "gap": {"150.1083,2.2336": [61340.0, 61345.0]}}})
     ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=fetch), backfill=True)
-    assert [c.get("lastmjd") for c in configs] == [[61340.0, 61345.0], *[None] * 6]
+    assert [c.get("lastmjd") for c in configs] == [[61340.0, 61345.0], *[None] * 7]
 
 
 def test_invalid_record_refused(tmp_path):

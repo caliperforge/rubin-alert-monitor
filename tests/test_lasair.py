@@ -3,9 +3,10 @@ import json
 import ssl
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
+from email.message import Message
 from math import cos, radians
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -72,8 +73,8 @@ def test_sherlock_batches_of_ten_in_query_order(token, window, since):
 
 def test_budget_refused_before_any_call(token):
     calls = []
-    assert lasair.budget(CONFIG) == 77
-    with pytest.raises(ValueError, match="budget is 707 calls"):
+    assert lasair.budget(CONFIG) == 88
+    with pytest.raises(ValueError, match="budget is 808 calls"):
         list(lasair.records({**CONFIG, "n": 1000}, AT, fetch=replay(calls)))
     assert calls == []
 
@@ -91,18 +92,22 @@ def test_no_token_skips_before_any_call(monkeypatch, tmp_path, value):
 
 
 @pytest.mark.parametrize(
-    ("reason", "entry"),
+    ("raised", "entry"),
     [
-        (ssl.SSLCertVerificationError(), {"rows": 0, "errors": [], "calls": 1, "unmapped": {}, "skipped": "host unreachable", **NO_ROWS, **FAILED}),
-        ("refused", {"rows": 0, "errors": ["URLError: <urlopen error refused>"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED}),
+        (URLError(ssl.SSLCertVerificationError()), {"rows": 0, "errors": [], "calls": 1, "unmapped": {}, "skipped": "host unreachable", **NO_ROWS, **FAILED}),
+        (URLError("refused"), {"rows": 0, "errors": ["URLError: <urlopen error refused>"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED}),
+        (
+            HTTPError(lasair.HOST + "query/", 401, "Unauthorized", Message(), None),
+            {"rows": 0, "errors": ["HTTPError: HTTP Error 401: Unauthorized"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED},
+        ),
     ],
 )
-def test_host_failure_recorded_other_brokers_write(monkeypatch, tmp_path, token, reason, entry):
+def test_host_failure_recorded_other_brokers_write(monkeypatch, tmp_path, token, raised, entry):
     seen = []
 
     def urlopen(req, timeout):
         seen.append((req.full_url, req.get_header("Authorization"), timeout))
-        raise URLError(reason)
+        raise raised
 
     monkeypatch.setattr(lasair, "urlopen", urlopen)
     brokers = run(tmp_path, lasair.fetch)
@@ -122,9 +127,11 @@ def test_skipped_or_failed_pull_carries_last_run_forward(monkeypatch, tmp_path, 
     assert (entry["last_run"], entry["empty"]) == (61340.5, "error")
 
 
-def test_empty_success_records_no_rows_in_window(tmp_path, token):
-    empty = run(tmp_path / "empty", lambda *args: [], exits=False)["lasair"]
-    assert (empty["rows"], empty["empty"], empty["last_run"]) == (0, "no_rows_in_window", lasair.mjd(AT))
+def test_zero_rows_recorded_as_error(tmp_path, token):
+    empty = run(tmp_path / "empty", lambda *args: [])["lasair"]
+    assert empty == {"rows": 0, "errors": ["NoRows: every field query returned no rows"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED}
+    carried = run(tmp_path, lambda *args: [], 61340.5)["lasair"]
+    assert (carried["last_run"], carried["empty"]) == (61340.5, "error")
     full = run(tmp_path / "full", replay([]), exits=False)
     assert full["lasair"]["rows"] > 0
     assert "empty" not in full["lasair"]
