@@ -351,7 +351,7 @@ def test_since_read_from_previous_day_header(tmp_path):
     out = tmp_path / "objects"
     previous_headers(out)
     ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=fetch))
-    assert [c.get("lastmjd", [None])[0] for c in configs] == [61350.0, 61360.0, *[None] * 5]
+    assert [c.get("lastmjd", [None])[0] for c in configs] == [61350.0, 61360.0, *[None] * 6]
     assert header(out)["brokers"]["alerce"]["lastmjd"] == {
         "150.1083,2.2336": max(61350.0, *(r["lastmjd"] for r in ALERCE)),
         "58.9,-49.32": 61360.0,
@@ -360,6 +360,7 @@ def test_since_read_from_previous_day_header(tmp_path):
         "63.6,-47.6": None,
         "35.575,-4.8167": None,
         "187.4446,8.0006": None,
+        "320.0,15.0": None,
     }
 
 
@@ -400,7 +401,7 @@ def test_backfill_reads_previous_header_gap(tmp_path):
     out = tmp_path / "objects"
     write_day(out, "2026-11-06", {"alerce": {"lastmjd": {"150.1083,2.2336": 61350.0}, "gap": {"150.1083,2.2336": [61340.0, 61345.0]}}})
     ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=fetch), backfill=True)
-    assert [c.get("lastmjd") for c in configs] == [[61340.0, 61345.0], *[None] * 6]
+    assert [c.get("lastmjd") for c in configs] == [[61340.0, 61345.0], *[None] * 7]
 
 
 def test_invalid_record_refused(tmp_path):

@@ -37,17 +37,17 @@ def stub_urlopen(monkeypatch, payload):
 
 
 def check_fields(fields):
-    assert len(fields) == 7
+    assert len(fields) == 8
     assert len({f["name"] for f in fields}) == len(fields)
     for f in fields:
         assert f["name"] and 0 <= f["ra"] < 360 and -90 <= f["dec"] <= 90
 
 
-def test_fields_are_seven_unique_in_range():
+def test_fields_are_eight_unique_in_range():
     check_fields(FIELDS)
     for bad in [{"name": FIELDS[0]["name"]}, {"ra": 360}, {"dec": -91}]:
         with pytest.raises(AssertionError):
-            check_fields([*FIELDS[:6], {**FIELDS[6], **bad}])
+            check_fields([*FIELDS[:7], {**FIELDS[7], **bad}])
 
 
 def test_header_counts():

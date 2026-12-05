@@ -105,7 +105,7 @@ def test_check_hk_counts_per_fink_label():
     assert out["fields"][1]["fink"] == {"sn": {"1": 1, "2": 0, "3": 0, "none": 0}}
     assert out["total"]["fink"] == {"sn": {"1": 2, "2": 0, "3": 1, "none": 0}, "variable": {"1": 0, "2": 1, "3": 0, "none": 1}}
     assert out["fields"][0]["photoz"]["n"] == 2
-    assert out["fields"][2:] == [{"photoz": {"n": 0, "median": None, "outliers": None, "covered": None}, "fink": {}}] * 5
+    assert out["fields"][2:] == [{"photoz": {"n": 0, "median": None, "outliers": None, "covered": None}, "fink": {}}] * 6
 
 
 def test_main_check_leaves_hosts_json(tmp_path, monkeypatch):
@@ -139,7 +139,7 @@ def recorded(monkeypatch) -> list:
     return calls
 
 
-def test_empty_cache_downloads_the_seven_parquets_once(tmp_path, monkeypatch):
+def test_empty_cache_downloads_the_eight_parquets_once(tmp_path, monkeypatch):
     calls = recorded(monkeypatch)
     cache = tmp_path / "hosts"
     hosts.restore(cache, "hosts-cache-v1", FIELDS)
@@ -151,6 +151,7 @@ def test_empty_cache_downloads_the_seven_parquets_once(tmp_path, monkeypatch):
         "63.6_-47.6.parquet",
         "35.575_-4.8167.parquet",
         "187.4446_8.0006.parquet",
+        "320.0_15.0.parquet",
     ]
     assert [hosts.parquet(f) for f in FIELDS] == names
     assert calls == [["gh", "release", "download", "hosts-cache-v1", "--dir", str(cache),
@@ -190,13 +191,13 @@ def built(monkeypatch, tmp_path) -> list:
 
 def test_build_writes_one_field_without_reading_points(tmp_path, monkeypatch):
     calls = built(monkeypatch, tmp_path)
-    hosts.main(["--fields-cache", str(tmp_path / "hosts"), "--build", "6"])
-    assert calls == [(FIELDS[6], 1.0, tmp_path / "hosts")]
+    hosts.main(["--fields-cache", str(tmp_path / "hosts"), "--build", "7"])
+    assert calls == [(FIELDS[7], 1.0, tmp_path / "hosts")]
 
 
 def test_build_out_of_range_is_refused(tmp_path, monkeypatch):
     calls = built(monkeypatch, tmp_path)
     with pytest.raises(SystemExit) as stop:
-        hosts.main(["--fields-cache", str(tmp_path / "hosts"), "--build", "7"])
+        hosts.main(["--fields-cache", str(tmp_path / "hosts"), "--build", "8"])
     assert stop.value.code == 2
     assert calls == []
