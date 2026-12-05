@@ -144,7 +144,7 @@ def test_records_pass_lastmjd_range_from_since(monkeypatch):
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     assert list(alerce.records({**CONFIG, "since": {"150.1083,2.2336": 61350.5}}, AT)) == []
-    assert [c.get("lastmjd") for c in calls] == [[61350.5, pytest.approx(61351.25 + 37 / 86400)], *[None] * 6]
+    assert [c.get("lastmjd") for c in calls] == [[61350.5, pytest.approx(61351.25 + 37 / 86400)], *[None] * 7]
 
 
 def test_fetch_reaches_watermark_past_fifty_pages(monkeypatch):
@@ -280,6 +280,7 @@ def test_paging_failed_keeps_since():
         "63.6,-47.6": None,
         "35.575,-4.8167": None,
         "187.4446,8.0006": None,
+        "320.0,15.0": None,
     }
 
 
