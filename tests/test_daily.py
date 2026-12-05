@@ -38,3 +38,11 @@ def test_truthfirst_follows_tns_and_fails_the_run_after_commit():
     commit = next(s for s in STEPS if "git push" in s.get("run", ""))
     assert " data/truthfirst " in commit["run"]
     assert STEPS[STEPS.index(commit) + 1]["if"] == "steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure'"
+
+
+def test_bts_runs_between_truthfirst_and_truth_and_is_committed():
+    runs = [step.get("run") for step in STEPS]
+    bts = runs.index("uv run python -m alert_monitor.bts")
+    assert STEPS.index(NAMED["truthfirst"]) + 1 == bts == runs.index("uv run python -m alert_monitor.truth") - 1
+    commit = next(s for s in STEPS if "git push" in s.get("run", ""))
+    assert " data/bts " in commit["run"]

@@ -1,0 +1,5 @@
+ZTFID,IAUID,savedate,RA,Dec,peakt,peakfilt,peakmag,peakabs,duration,rise,fade,type,redshift,b,A_V
+ZTF26aaaaaab,,,12:26:26.15,+08:23:37.3,,,,,,,,SN Ia,0.031,,
+ZTF26aaaaaac,,,187.70777,8.27394,,,,,,,,SN II,,,
+ZTF26aaaaaad,,,150.0,2.0,,,,,,,,,,,
+ZTF26aaaaaae,,,60.0,-9.999306,,,,,,,,SN Ic,,,

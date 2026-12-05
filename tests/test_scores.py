@@ -29,7 +29,7 @@ def day(folder, rows):
     return folder
 
 
-def fixture(tmp_path, rows=ROWS, pulled=()):
+def fixture(tmp_path, rows=ROWS, pulled=(), surveys=()):
     truth_json = tmp_path / "truth.json"
     truth_json.write_text(
         json.dumps(
@@ -37,6 +37,10 @@ def fixture(tmp_path, rows=ROWS, pulled=()):
                 {"id": i, "tns": "2026x", "type": t, "sep": 0.1, "days": 1.0, "from": source}
                 for source, rs in (("fields", rows), ("pull", pulled))
                 for i, t, _, _ in rs
+            ]
+            + [
+                {"id": i, "from": source, "name": "ZTF26x", "sep": 0.1, "truth": {"class": c, "source": s, "redshift": None}, "disagree": False}
+                for i, source, s, c in surveys
             ]
         )
     )
@@ -110,9 +114,12 @@ def test_thrown_away_share_of_sn_truths_matches_hand_count(tmp_path):
 
 def test_truth_counts_fields_and_pull(tmp_path):
     pulled = [("p0", "SN Ia", 150.0, [label("antares", "sn")]), ("p1", "none", 3.0, [label("antares", "sn")])]
-    scored = fixture(tmp_path, pulled=pulled)
-    assert scored["truth"] == {"n": 6, "fields": 5, "pull": 1}
+    surveys = [("o0", "fields", "bts", "SN II"), ("p0", "pull", "bts", "AGN"), ("o2", "fields", "zlions", "SN Ia")]
+    scored = fixture(tmp_path, pulled=pulled, surveys=surveys)
+    assert scored["truth"] == {"n": 6, "fields": 5, "pull": 1, "bts": 2, "zlions": 1}
     assert scored["brokers"]["antares"]["101-200"] == {"n": 1, "right": 1.0, "unknown": 0.0}
+    assert scored["brokers"]["fink"]["0-7"] == {"n": 2, "right": 0.5, "unknown": 0.5}
+    assert scored["brokers"]["fink"]["31-100"] == {"n": 1, "right": 1.0, "unknown": 0.0}
 
 
 def test_written_file_has_fixed_fields(tmp_path):

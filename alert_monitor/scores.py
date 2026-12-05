@@ -43,6 +43,9 @@ def build(
     tally = {broker: {name: Counter() for name, _, _ in BUCKETS} for broker in labels.TABLE if broker != "tns"}
     left_out, counted = Counter(), Counter()
     for row in json.loads(truth_json.read_text()):
+        if "truth" in row:
+            counted[row["truth"]["source"]] += 1
+            continue
         if row["type"] == "none":
             continue
         counted[row["from"]] += 1
@@ -64,7 +67,13 @@ def build(
         "left_out": dict(left_out),
         "brokers": {broker: {name: _shares(c) for name, c in buckets.items()} for broker, buckets in tally.items()},
         "thrown_away": {broker: {name: _thrown_away(c) for name, c in buckets.items()} for broker, buckets in tally.items()},
-        "truth": {"n": counted["fields"] + counted["pull"], "fields": counted["fields"], "pull": counted["pull"]},
+        "truth": {
+            "n": counted["fields"] + counted["pull"],
+            "fields": counted["fields"],
+            "pull": counted["pull"],
+            "bts": counted["bts"],
+            "zlions": counted["zlions"],
+        },
     }
 
 
