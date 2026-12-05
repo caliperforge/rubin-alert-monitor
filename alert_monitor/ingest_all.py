@@ -119,6 +119,9 @@ def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOU
         "backfill": backfill,
         "gap": last.get("gap"),
         "last_run": headers[-1].get("lasair", {}).get("last_run") if headers else None,
+        "fields": [{"ra": float(ra), "dec": float(dec)} for ra, dec in (k.split(",") for k in last["gap"])]
+        if backfill and last.get("gap")
+        else config["fields"],
     }
     got, brokers = [], {}
     for broker, (records, fetch) in sources.items():

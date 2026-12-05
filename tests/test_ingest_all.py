@@ -392,16 +392,19 @@ def test_capped_run_records_gap_in_header(tmp_path):
 
 
 def test_backfill_reads_previous_header_gap(tmp_path):
-    configs = []
+    calls = []
 
     def fetch(field, config):
-        configs.append(config)
-        return alerce_replay(field, config)
+        calls.append((field, config))
+        return ALERCE
 
     out = tmp_path / "objects"
-    write_day(out, "2026-11-06", {"alerce": {"lastmjd": {"150.1083,2.2336": 61350.0}, "gap": {"150.1083,2.2336": [61340.0, 61345.0]}}})
-    ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=fetch), backfill=True)
-    assert [c.get("lastmjd") for c in configs] == [[61340.0, 61345.0], *[None] * 7]
+    write_day(out, "2026-11-06", {"alerce": {"lastmjd": {"150.1083,2.2336": 61350.0}, "gap": {"61.96,-48.71": [61340.0, 61345.0]}}})
+    ingest_all.run(CONFIG, AT, out, {"alerce": (alerce.records, fetch)}, backfill=True)
+    [(field, config)] = calls
+    assert field == {"ra": 61.96, "dec": -48.71}
+    assert config["lastmjd"] == [61340.0, 61345.0]
+    assert field not in FIELDS
 
 
 def test_invalid_record_refused(tmp_path):
