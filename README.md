@@ -112,6 +112,14 @@ After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids
 
 `alert_monitor/truth.py` matches the newest objects day and the newest truth-first day to TNS, and each `data/truth.json` row carries `from`: `fields` or `pull`. A pulled object whose TNS name a field object already carries counts once, as `fields`. `uv run python -m alert_monitor.bts` downloads the ZTF Bright Transient Survey list (BTS, arXiv:2009.01242, Perley et al. 2020, ApJ 904, 35) to `data/bts/bts.csv` and the Z+LIONS list to `data/bts/zlions.csv`. After the TNS rows, each object matched within 2 arcsec to a classified row of either list, BTS first, adds a row `{"id", "from", "name", "sep", "truth": {"class", "source", "redshift"}, "disagree"}`, where `source` is `bts` or `zlions` and `disagree` is true when the object's TNS type is set and differs from `class`. `data/scores.json` carries `truth`: `n`, the classified TNS truth rows, split into `fields` and `pull`, and `bts` and `zlions`, the survey rows from each list. Survey rows do not score brokers.
 
+## Completeness
+
+`uv run python -m alert_monitor.completeness` reads `data/tns/objects.csv` and keeps the objects discovered since 2026-12-03, from any survey, in one of two areas: DECam, the box RA 308.5 to 331.5 and Dec 3.5 to 26.5, edges included (about 507 deg²), or LSSTCam, within `radius` of any of the seven fields other than DECam-320+15. It asks Fink, ALeRCE, ANTARES and Lasair for every object within 2 arcsec of each, one batch per broker, so Lasair's 100-calls-an-hour stop counts across all objects.
+
+`results/completeness.csv` holds one row per object: `name,ra,dec,discoverydate,type,area,alert,template_instrument,reliability,errors`. `alert` is `yes` when any broker returned records, `no` when every broker answered with none, and `unknown` otherwise. `template_instrument` is the distinct template instruments across all brokers' records, joined with `|`, and `reliability` the highest. `errors` lists `"<broker>: <stop>"` for each broker that left the object unanswered, joined with `; `.
+
+`results/completeness.md` states both areas, then counts objects, alerts, no alert and unknown per area, overall and per TNS type. `share` is alerts / (alerts + no alert), left blank under 20 objects or when no object was answered.
+
 ## Running
 
 - `uv run pytest` runs the offline tests.
@@ -120,6 +128,7 @@ After writing, the run prints `<YYYY-MM-DD>: fink <new_ids> new, alerce <new_ids
 - `uv run python -m alert_monitor.ingest_all` writes today's merged objects and header.
 - `uv run python -m alert_monitor.ingest_all --backfill` does the same, filling each recorded ALeRCE gap and fetching each other whole ALeRCE cone without the page cap.
 - `uv run python -m alert_monitor.truthfirst` writes today's truth-first records and header.
+- `uv run python -m alert_monitor.completeness` writes `results/completeness.csv` and `results/completeness.md` from `data/tns/objects.csv`.
 - `uv run python -m alert_monitor.bts` downloads the BTS and Z+LIONS lists to `data/bts`.
 - `uv run python -m alert_monitor.checks.labels` runs the label checks on today's snapshot.
 - `uv run python -m alert_monitor.points` writes `data/points.json` from the newest objects day.
