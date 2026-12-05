@@ -225,6 +225,17 @@ def test_alerce_cap_marks_truncated(tmp_path):
     entry = header(out)["brokers"]["alerce"]
     assert entry["pages"]["150.1083,2.2336"] == 50
     assert entry["truncated"] is True
+    assert entry["errors"] == ["Truncated: 150.1083,2.2336 filled 50 pages"]
+    assert entry["status"] == "ok"
+
+
+def test_backfill_full_cone_adds_no_truncation_error(tmp_path):
+    def full(field, config):
+        return [{**ALERCE[0], "oid": f"cap{i}"} for i in range(50)] if field == FIELDS[0] else []
+
+    out = tmp_path / "objects"
+    ingest_all.run({**CONFIG, "n": 1}, AT, out, sources(alerce_fetch=full), backfill=True)
+    assert header(out)["brokers"]["alerce"]["errors"] == []
 
 
 def previous_headers(out):
@@ -376,6 +387,7 @@ def test_capped_run_records_gap_in_header(tmp_path):
     entry = header(out)["brokers"]["alerce"]
     assert entry["gap"] == {"150.1083,2.2336": [61350.0, 61351.0]}
     assert entry["lastmjd"]["150.1083,2.2336"] == 61350.0
+    assert entry["errors"] == ["Truncated: 150.1083,2.2336 filled 400 pages"]
 
 
 def test_backfill_reads_previous_header_gap(tmp_path):

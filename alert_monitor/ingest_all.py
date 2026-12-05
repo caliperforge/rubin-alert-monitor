@@ -50,7 +50,8 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
             errors.append(exc)
     entry = {
         "rows": len(got),
-        "errors": [f"{type(e).__name__}: {e}" for e in errors],
+        "errors": [f"{type(e).__name__}: {e}" for e in errors]
+        + [f"Truncated: {k} filled {p} pages" for k, p in (alerce.capped(results, config) if broker == "alerce" else {}).items()],
         "calls": calls,
         "unmapped": labels.unmapped(got).get(broker, {}),
         **(alerce.paging(results, config, bool(errors)) if broker == "alerce" else {}),

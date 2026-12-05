@@ -40,6 +40,13 @@ def _pages(rows: list[dict], n: int, start: float | None) -> int:
     return len(rows) // n + (not reached)
 
 
+def capped(results: list[list[dict]], config: dict) -> dict[str, int]:
+    since, keys = config["since"] or {}, [f"{f['ra']},{f['dec']}" for f in config["fields"]]
+    caps = {k: CEILING if since.get(k) is not None else PAGES for k in keys}
+    pairs = zip(keys, results, strict=False)
+    return {} if config.get("backfill") else {k: caps[k] for k, rows in pairs if len(rows) == caps[k] * config["n"]}
+
+
 def paging(results: list[list[dict]], config: dict, failed: bool) -> dict:
     n, backfill, since = config["n"], config.get("backfill"), config["since"] or {}
     keys = [f"{f['ra']},{f['dec']}" for f in config["fields"]]
@@ -57,7 +64,7 @@ def paging(results: list[list[dict]], config: dict, failed: bool) -> dict:
             k: _pages(rows, n, None) if backfill else min(_pages(rows, n, since.get(k)), caps[k])
             for k, rows in zip(keys, results, strict=False)
         },
-        "truncated": not backfill and any(len(rows) == caps[k] * n for k, rows in zip(keys, results, strict=False)),
+        "truncated": bool(capped(results, config)),
         "lastmjd": lastmjd,
         **({"gap": gap} if gap else {}),
     }
