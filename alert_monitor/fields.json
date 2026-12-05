@@ -7,6 +7,8 @@
     "r:dec",
     "r:nDiaSources",
     "r:midpointMjdTai",
+    "r:psfFlux",
+    "r:band",
     "f:firstDiaSourceMjdTaiFink",
     "f:clf_cats_class",
     "f:clf_cats_score",

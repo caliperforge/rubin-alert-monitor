@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from astropy.time import Time
 
-from alert_monitor import ingest, labels
+from alert_monitor import ingest, labels, record
 from alert_monitor.sources import alerce
 
 ROOT = Path(__file__).parents[1]
@@ -13,6 +13,12 @@ FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "alerce_field.json").read_te
 CONFIG = ingest.load_config()
 FIELD0 = {**CONFIG, "fields": CONFIG["fields"][:1]}
 AT = "2026-11-07T06:00:00Z"
+COSMOS = {171194031222030448: -1810.9791, 170424318868062365: 1757.7882, 170028520219607167: -8173.8154}
+
+
+class Stub:
+    def query_detections(self, oid, format, survey):
+        return []
 
 
 def test_fixture_replays_into_valid_records(valid):
@@ -78,14 +84,47 @@ def test_fetch_refuses_non_list(monkeypatch):
     ]
 
 
-def test_fetch_newest_first_stops_at_watermark(monkeypatch):
+def test_fetch_attaches_newest_detection_per_row(monkeypatch, valid):
     calls = []
 
     class Client:
         def query_objects(self, **kwargs):
+            return [{**FIXTURE[0], "oid": oid} for oid in [*COSMOS, 1]]
+
+        def query_detections(self, oid, **kwargs):
+            calls.append((oid, kwargs))
+            if oid not in COSMOS:
+                return []
+            return [
+                {"psfFlux": 1.0, "band": 2, "mjd": 61340.0},
+                {"psfFlux": COSMOS[oid], "band": 3, "mjd": 61357.33454214936},
+                {"psfFlux": 2.0, "band": 1, "mjd": 61350.0},
+            ]
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    got = list(alerce.records(FIELD0, AT, fetch=alerce.fetch_field))
+    assert calls == [(oid, {"format": "json", "survey": "lsst"}) for oid in [*COSMOS, 1]]
+    expect = [{"mag": None, "band": "i", "mjd": 61357.33454214936, "flux_njy": f, "broker": "alerce"} for f in COSMOS.values()]
+    expect[1]["mag"] = pytest.approx(23.2876, abs=1e-4)
+    assert [r.get("latest") for r in got] == [*expect, None]
+    for r in got:
+        valid(r)
+
+
+@pytest.mark.parametrize(("code", "band"), [(1, "g"), (2, "r"), (3, "i"), (4, "z"), (5, "y"), (6, "u")])
+def test_detection_band_code_decodes(code, band):
+    newest = {"psfFlux": 1757.7882, "band": code, "mjd": 61357.33454214936}
+    assert record.from_alerce({**FIXTURE[0], "newest": newest}, AT)["latest"]["band"] == band
+
+
+def test_fetch_newest_first_stops_at_watermark(monkeypatch):
+    calls = []
+
+    class Client(Stub):
+        def query_objects(self, **kwargs):
             calls.append(kwargs)
             n = kwargs["page_size"]
-            return [{"lastmjd": 61350.0 + (3 - kwargs["page"]) * 10 + (n - 1 - i) / 1000} for i in range(n)]
+            return [{"oid": i, "lastmjd": 61350.0 + (3 - kwargs["page"]) * 10 + (n - 1 - i) / 1000} for i in range(n)]
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     got = alerce.fetch_field(CONFIG["fields"][0], {**CONFIG, "lastmjd": [61350.0, 61400.0]})
@@ -111,10 +150,10 @@ def test_records_pass_lastmjd_range_from_since(monkeypatch):
 def test_fetch_reaches_watermark_past_fifty_pages(monkeypatch):
     pages = []
 
-    class Client:
+    class Client(Stub):
         def query_objects(self, **kwargs):
             pages.append(kwargs["page"])
-            return [{"lastmjd": 61400.0 - kwargs["page"] / 1000}] if kwargs["page"] <= 120 else []
+            return [{"oid": 1, "lastmjd": 61400.0 - kwargs["page"] / 1000}] if kwargs["page"] <= 120 else []
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     got = alerce.fetch_field(CONFIG["fields"][0], {**FIELD0, "n": 1, "lastmjd": [61350.0, 61400.0]})
@@ -129,10 +168,10 @@ def test_fetch_reaches_watermark_past_fifty_pages(monkeypatch):
 def test_fetch_stops_at_ceiling_and_records_gap(monkeypatch):
     pages = []
 
-    class Client:
+    class Client(Stub):
         def query_objects(self, **kwargs):
             pages.append(kwargs["page"])
-            return [{"lastmjd": 61400.0 - kwargs["page"] / 1000}]
+            return [{"oid": 1, "lastmjd": 61400.0 - kwargs["page"] / 1000}]
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     got = alerce.fetch_field(CONFIG["fields"][0], {**FIELD0, "n": 1, "lastmjd": [61350.0, 61400.0]})
@@ -150,10 +189,10 @@ def test_fetch_stops_at_ceiling_and_records_gap(monkeypatch):
 def test_fetch_stops_on_short_page(monkeypatch, short, window):
     pages = []
 
-    class Client:
+    class Client(Stub):
         def query_objects(self, **kwargs):
             pages.append(kwargs["page"])
-            return [{"page": kwargs["page"], "lastmjd": 61400.0}] * (kwargs["page_size"] if kwargs["page"] < 3 else short)
+            return [{"oid": 1, "page": kwargs["page"], "lastmjd": 61400.0}] * (kwargs["page_size"] if kwargs["page"] < 3 else short)
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     got = alerce.fetch_field(CONFIG["fields"][0], {**CONFIG, **window})
@@ -164,10 +203,10 @@ def test_fetch_stops_on_short_page(monkeypatch, short, window):
 def test_fetch_stops_at_page_cap(monkeypatch):
     pages = []
 
-    class Client:
+    class Client(Stub):
         def query_objects(self, **kwargs):
             pages.append(kwargs["page"])
-            return [{}] * kwargs["page_size"]
+            return [{"oid": 1}] * kwargs["page_size"]
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     got = alerce.fetch_field(CONFIG["fields"][0], CONFIG)
@@ -178,10 +217,10 @@ def test_fetch_stops_at_page_cap(monkeypatch):
 def test_backfill_pages_past_cap_until_short_page(monkeypatch):
     pages = []
 
-    class Client:
+    class Client(Stub):
         def query_objects(self, **kwargs):
             pages.append(kwargs["page"])
-            return [{"lastmjd": 61000.0}] * (kwargs["page_size"] if kwargs["page"] < 60 else 0)
+            return [{"oid": 1, "lastmjd": 61000.0}] * (kwargs["page_size"] if kwargs["page"] < 60 else 0)
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     config = {**FIELD0, "since": None, "backfill": True}
@@ -198,7 +237,7 @@ def test_backfill_pages_past_cap_until_short_page(monkeypatch):
 def test_backfill_reads_gap_oldest_first(monkeypatch):
     calls = []
 
-    class Client:
+    class Client(Stub):
         def query_objects(self, **kwargs):
             calls.append(kwargs)
             return [{**FIXTURE[0], "lastmjd": 61000.5}] * (kwargs["page_size"] if kwargs["page"] < 60 else 0)

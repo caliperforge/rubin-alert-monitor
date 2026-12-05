@@ -1,16 +1,25 @@
 import json
+from math import log10
 
 from astropy.time import Time
 
 from alert_monitor.labels import TABLE, normalise
+
+BANDS = {6: "u", 1: "g", 2: "r", 3: "i", 4: "z", 5: "y"}
 
 
 def iso(mjd: float) -> str:
     return Time(mjd, format="mjd", scale="tai").utc.isot + "Z"  # pyright: ignore[reportAttributeAccessIssue]
 
 
+def latest(broker: str, flux: float | None, band: str | None, mjd: float) -> dict:
+    mag = -2.5 * log10(flux) + 31.4 if flux is not None and flux > 0 else None
+    return {"mag": mag, "band": band, "mjd": mjd, "flux_njy": flux, "broker": broker}
+
+
 def _far(
-    source: str, id, ra: float, dec: float, first: float, last: float, n_obs: int, label: dict, via: str | None = None
+    source: str, id, ra: float, dec: float, first: float, last: float, n_obs: int, label: dict, via: str | None = None,
+    latest: dict | None = None,
 ) -> dict:
     return {
         "schema_version": 0,
@@ -25,6 +34,7 @@ def _far(
         "days_watched": last - first,
         "labels": [{"broker": source, **label}],
         **({"via": via} if via else {}),
+        **({"latest": latest} if latest else {}),
     }
 
 
@@ -36,14 +46,16 @@ def from_fink(row: dict, at: str, via: str | None = None) -> dict:
     return _far(
         "fink", row["r:diaObjectId"], row["r:ra"], row["r:dec"], first, last, row["r:nDiaSources"],
         {"label": label, "raw": raw, "score": row["f:clf_cats_score"], "at": at}, via,
+        latest("fink", row["r:psfFlux"], row["r:band"], last) if "r:psfFlux" in row else None,
     )
 
 
 def from_alerce(row: dict, at: str, via: str | None = None) -> dict:
+    d = row.get("newest")
     return _far(
         "alerce", row["oid"], row["meanra"], row["meandec"], row["firstmjd"], row["lastmjd"], row["n_det"],
         {"label": normalise("alerce", row["class_name"]), "raw": row["class_name"], "score": row["probability"], "at": at},
-        via,
+        via, latest("alerce", d["psfFlux"], BANDS[d["band"]], d["mjd"]) if d else None,
     )
 
 
@@ -63,6 +75,7 @@ def from_antares(locus: dict, at: str, via: str | None = None) -> dict:
     return _far(
         "antares", p["survey"]["lsst"]["dia_object_id"][0], locus["ra"], locus["dec"], p["oldest_alert_observation_time"],
         p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at}, via,
+        {"mag": p["newest_alert_magnitude"], "band": None, "mjd": p["newest_alert_observation_time"], "flux_njy": None, "broker": "antares"},
     )
 
 

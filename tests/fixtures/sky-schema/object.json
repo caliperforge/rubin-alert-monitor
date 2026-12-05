@@ -17,6 +17,19 @@
     "t_last": { "type": "string", "format": "date-time", "description": "Last observation, UTC." },
     "n_obs": { "type": "integer", "minimum": 0 },
     "mag": { "type": ["number", "null"], "description": "Latest brightness. V for near, the alert band's magnitude for far." },
+    "latest": {
+      "type": ["object", "null"],
+      "description": "Newest detection across brokers: mag is AB from flux, mjd is MJD TAI, flux in nJy.",
+      "required": ["mag", "band", "mjd", "flux_njy", "broker"],
+      "additionalProperties": false,
+      "properties": {
+        "mag": { "type": ["number", "null"] },
+        "band": { "enum": ["u", "g", "r", "i", "z", "y", null] },
+        "mjd": { "type": "number" },
+        "flux_njy": { "type": ["number", "null"] },
+        "broker": { "enum": ["fink", "alerce", "antares"] }
+      }
+    },
 
     "score": { "type": "integer", "minimum": 0, "maximum": 100, "description": "near: MPC NEO score." },
     "arc_days": { "type": "number", "minimum": 0, "description": "near: span of the observations." },

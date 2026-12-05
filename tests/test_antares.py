@@ -29,6 +29,10 @@ def test_replay_builds_valid_far_records(valid):
         assert (r["source"], r["labels"][0]["broker"]) == ("antares", "antares")
         assert (r["t_first"], r["t_last"]) == (record.iso(p["oldest_alert_observation_time"]), record.iso(p["newest_alert_observation_time"]))
         assert r["n_obs"] == p["num_alerts"]
+        assert r["latest"] == {
+            "mag": p["newest_alert_magnitude"], "band": None, "mjd": p["newest_alert_observation_time"], "flux_njy": None,
+            "broker": "antares",
+        }
         valid(r)
 
 

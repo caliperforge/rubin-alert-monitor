@@ -12,10 +12,10 @@ FINK = {
 }
 
 
-def alerce(cls, arcsec=1.0, first=61320.0, last=61330.0, ndet=3):
+def alerce(cls, arcsec=1.0, first=61320.0, last=61330.0, ndet=3, newest=None):
     row = {
         "oid": "ZTF26abcdxyz", "meanra": RA, "meandec": DEC + arcsec / 3600, "firstmjd": first, "lastmjd": last,
-        "n_det": ndet, "class_name": cls, "probability": 0.9,
+        "n_det": ndet, "class_name": cls, "probability": 0.9, "newest": newest,
     }
     return record.from_alerce(row, AT)
 
@@ -61,3 +61,19 @@ def test_merged_records_validate_and_aliases_do_not(valid):
         valid(r)
     with pytest.raises(ValidationError):
         valid({**merged[0], "aliases": [{"broker": "alerce", "id": "ZTF26abcdxyz"}]})
+
+
+FLUX = {"r:psfFlux": 3126.1497, "r:band": "i"}
+
+
+@pytest.mark.parametrize(
+    ("flux", "mjd", "kept"),
+    [(FLUX, 61331.0, "alerce"), (FLUX, 61330.0, "fink"), (FLUX, 61329.0, "fink"), (FLUX, None, "fink"), ({}, 61329.0, "alerce")],
+)
+def test_newest_latest_kept_with_its_broker(valid, flux, mjd, kept):
+    fink = record.from_fink({**FINK, **flux}, AT)
+    other = alerce("SN", newest=mjd and {"psfFlux": 1757.7882, "band": 3, "mjd": mjd})
+    (one,) = merge([fink, other])
+    assert one["latest"] == {"fink": fink, "alerce": other}[kept]["latest"]
+    assert one["latest"]["broker"] == kept
+    valid(one)

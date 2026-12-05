@@ -129,6 +129,7 @@ def test_fetch_body_and_timeout(monkeypatch):
         "columns": ",".join(CONFIG["columns"]),
         "output-format": "json",
     }
+    assert {"r:psfFlux", "r:band"} <= set(json.loads(req.data)["columns"].split(","))
 
 
 def test_write_snapshot(tmp_path):

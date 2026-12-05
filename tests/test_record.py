@@ -60,3 +60,50 @@ def test_records_and_far_fixture_validate(valid):
 def test_via_outside_field_or_tns_is_refused(valid):
     with pytest.raises(ValidationError, match="'nearby' is not one of"):
         valid({**record.from_alerce(ALERCE, AT), "via": "nearby"})
+
+
+def test_latest_mag_is_ab_from_flux():
+    assert record.latest("fink", 1757.7882, "i", 61357.3)["mag"] == pytest.approx(23.2876, abs=1e-4)
+    assert record.latest("fink", 3631e9, "g", 61357.3)["mag"] == pytest.approx(0.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("flux", [0, 0.0, -1810.9791, None])
+def test_latest_without_positive_flux_has_no_mag(flux):
+    assert record.latest("alerce", flux, "i", 61357.3) == {
+        "mag": None, "band": "i", "mjd": 61357.3, "flux_njy": flux, "broker": "alerce",
+    }
+
+
+@pytest.mark.parametrize(
+    ("id", "flux", "mag"),
+    [(171194031222030448, -1810.9791, None), (170424318868062365, 1757.7882, 23.2876), (170028520219607167, -8173.8154, None)],
+)
+def test_from_fink_cosmos_latest(valid, id, flux, mag):
+    row = {**ROWS[1], "r:diaObjectId": id, "r:midpointMjdTai": 61357.33454214936, "r:psfFlux": flux, "r:band": "i"}
+    got = record.from_fink(row, AT)
+    assert got["latest"] == {
+        "mag": pytest.approx(mag, abs=1e-4) if mag else None, "band": "i", "mjd": 61357.33454214936, "flux_njy": flux,
+        "broker": "fink",
+    }
+    valid(got)
+
+
+LATEST = {"mag": 23.2876, "band": "i", "mjd": 61357.33454214936, "flux_njy": 1757.7882, "broker": "fink"}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {k: v for k, v in LATEST.items() if k != "broker"},
+        {**LATEST, "band": "w"},
+        {**LATEST, "broker": "lasair"},
+        {**LATEST, "snr": 5.0},
+    ],
+)
+def test_bad_latest_is_refused(valid, bad):
+    with pytest.raises(ValidationError):
+        valid({**record.from_alerce(ALERCE, AT), "latest": bad})
+
+
+def test_null_latest_is_accepted(valid):
+    valid({**record.from_alerce(ALERCE, AT), "latest": None})

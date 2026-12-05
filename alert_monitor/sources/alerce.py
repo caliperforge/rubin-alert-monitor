@@ -1,4 +1,5 @@
 from itertools import count
+from typing import cast
 
 from alerce.core import Alerce
 from astropy.time import Time
@@ -30,7 +31,8 @@ def fetch_field(field: dict, config: dict) -> list[dict]:
         rows += got
         if len(got) < config["n"] or (window and not backfill and got[-1]["lastmjd"] <= window["lastmjd"][0]):
             break
-    return rows
+    detections = (cast("list[dict]", client.query_detections(row["oid"], format="json", survey="lsst")) for row in rows)
+    return [{**row, "newest": max(d, key=lambda x: x["mjd"], default=None)} for row, d in zip(rows, detections, strict=True)]
 
 
 def _pages(rows: list[dict], n: int, start: float | None) -> int:

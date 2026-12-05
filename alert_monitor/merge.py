@@ -15,6 +15,8 @@ def _fold(into: dict, record: dict) -> None:
     into["t_first"] = min(into["t_first"], record["t_first"])
     into["t_last"] = max(into["t_last"], record["t_last"])
     into["n_obs"] = max(into["n_obs"], record["n_obs"])
+    if "latest" in record and ("latest" not in into or record["latest"]["mjd"] > into["latest"]["mjd"]):
+        into["latest"] = record["latest"]
     span = datetime.fromisoformat(into["t_last"]) - datetime.fromisoformat(into["t_first"])
     into["days_watched"] = span.total_seconds() / 86400
 
