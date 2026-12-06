@@ -36,6 +36,11 @@ jobs:
         continue-on-error: true
       - run: uv run python -m alert_monitor.bts
       - run: uv run python -m alert_monitor.truth
+      - id: completeness
+        run: uv run python -m alert_monitor.completeness
+        env:
+          LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+        continue-on-error: true
       - run: uv run python -m alert_monitor.scores
       - run: uv run python -m alert_monitor.checks.labels
       - run: uv run python -m alert_monitor.views
@@ -50,7 +55,7 @@ jobs:
           git add data/snapshots data/objects results data/views.json data/points.json data/hosts.json data/tns data/truthfirst data/bts data/truth.json data/scores.json
           git diff --cached --quiet || git commit -m "daily: $(date -u +%F)"
           git push
-      - if: steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure'
+      - if: steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure' || steps.completeness.outcome == 'failure'
         run: exit 1
       - name: remove gcp key
         if: always()

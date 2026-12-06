@@ -10,6 +10,7 @@ BOX = (308.5, 331.5, 3.5, 26.5)
 OUT = Path("results")
 COLUMNS = ["name", "ra", "dec", "discoverydate", "type", "area", "alert", "template_instrument", "reliability", "errors"]
 DECAM_FIELD = "DECam-320+15"
+START = 20
 
 
 def _lsstcam(config: dict) -> list[dict]:
@@ -107,10 +108,21 @@ def run(rows: list[dict], at: str, out: Path = OUT, sources=truthfirst.SOURCES, 
     (out / "completeness.md").write_text(_table(results, config))
 
 
+def daily(rows: list[dict], at: str, out: Path = OUT, sources=truthfirst.SOURCES, config: dict | None = None) -> None:
+    config = ingest.load_config() if config is None else config
+    n = sum(
+        r["discoverydate"][:10] >= LIVE and area(float(r["ra"]), float(r["dec"]), config) == "DECam" for r in rows
+    )
+    if n < START:
+        print(f"completeness: {n}/{START} DECam-box objects since {LIVE}, not run")
+        return
+    run(rows, at, out, sources, config)
+
+
 def main() -> None:
     with tns.OUT.open(newline="") as f:
         rows = list(csv.DictReader(f))
-    run(rows, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    daily(rows, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
 if __name__ == "__main__":

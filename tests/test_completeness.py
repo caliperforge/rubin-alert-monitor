@@ -41,6 +41,31 @@ def run(tmp_path, rows, **looks):
         return list(csv.DictReader(f)), (tmp_path / "completeness.md").read_text().splitlines()
 
 
+def daily(tmp_path, rows, asked=None):
+    completeness.daily(rows, AT, tmp_path, {b: (answering(asked=asked), None) for b in BROKERS})
+    return sorted(p.name for p in tmp_path.iterdir())
+
+
+def test_daily_19_box_objects_since_live_prints_and_writes_nothing(tmp_path, capsys):
+    asked = []
+    assert daily(tmp_path, [row(f"d{i}", 310.0 + i, 10.0) for i in range(19)], asked) == []
+    assert capsys.readouterr().out == "completeness: 19/20 DECam-box objects since 2026-12-03, not run\n"
+    assert asked == []
+
+
+def test_daily_20_box_objects_since_live_writes_both_files(tmp_path, capsys):
+    assert daily(tmp_path, [row(f"d{i}", 310.0 + i, 10.0) for i in range(20)]) == ["completeness.csv", "completeness.md"]
+    assert capsys.readouterr().out == ""
+
+
+def test_daily_counts_box_rows_from_live_only_edges_included(tmp_path, capsys):
+    rows = [row(f"d{i}", 310.0 + i, 10.0, discovered="2026-12-03 00:00:00.000") for i in range(19)]
+    rows += [row("early", 320.0, 15.0, discovered="2026-12-02 23:59:59.000"), row("out", 320.0, 30.0), row("lsst", 150.5, 2.5)]
+    assert daily(tmp_path, rows) == []
+    assert capsys.readouterr().out == "completeness: 19/20 DECam-box objects since 2026-12-03, not run\n"
+    assert daily(tmp_path, rows + [row("edge", 308.5, 26.5)]) == ["completeness.csv", "completeness.md"]
+
+
 def test_area_box_edge_lsstcam_field_and_outside_both():
     assert completeness.area(308.5, 26.5, CONFIG) == "DECam"
     assert completeness.area(150.5, 2.5, CONFIG) == "LSSTCam"

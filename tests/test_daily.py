@@ -37,7 +37,21 @@ def test_truthfirst_follows_tns_and_fails_the_run_after_commit():
     assert truthfirst["continue-on-error"] is True
     commit = next(s for s in STEPS if "git push" in s.get("run", ""))
     assert " data/truthfirst " in commit["run"]
-    assert STEPS[STEPS.index(commit) + 1]["if"] == "steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure'"
+    assert STEPS[STEPS.index(commit) + 1]["if"] == (
+        "steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure'"
+        " || steps.completeness.outcome == 'failure'"
+    )
+
+
+def test_completeness_runs_between_tns_and_commit_and_continues_on_error():
+    completeness = NAMED["completeness"]
+    tns = next(s for s in STEPS if s.get("run") == "uv run python -m alert_monitor.tns")
+    commit = next(s for s in STEPS if "git push" in s.get("run", ""))
+    assert STEPS.index(tns) < STEPS.index(completeness) < STEPS.index(commit)
+    assert completeness["run"] == "uv run python -m alert_monitor.completeness"
+    assert completeness["env"] == {"LASAIR_LSST_TOKEN": "${{ secrets.LASAIR_LSST_TOKEN }}"}
+    assert completeness["continue-on-error"] is True
+    assert " results " in commit["run"]
 
 
 def test_bts_runs_between_truthfirst_and_truth_and_is_committed():
