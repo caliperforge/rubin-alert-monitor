@@ -1,7 +1,7 @@
 import csv
 import gzip
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from astropy.coordinates import SkyCoord
@@ -24,13 +24,13 @@ def _day(path: Path) -> list[dict]:
     return [json.loads(line) for line in gzip.decompress(path.read_bytes()).decode().splitlines()]
 
 
-def _near(records: list[dict], rows: list[dict]) -> list[bool]:
+def _match(records: list[dict], rows: list[dict]) -> list[dict | None]:
     if not records or not rows:
-        return [False] * len(records)
+        return [None] * len(records)
     catalogue = SkyCoord(ra=[float(r["ra"]) for r in rows], dec=[float(r["dec"]) for r in rows], unit="deg")
     coords = SkyCoord(ra=[r["ra"] for r in records], dec=[r["dec"] for r in records], unit="deg")
-    _, sep2d, _ = coords.match_to_catalog_sky(catalogue)
-    return [bool(sep < MATCH) for sep in sep2d]
+    idx, sep2d, _ = coords.match_to_catalog_sky(catalogue)
+    return [rows[i] if sep < MATCH else None for i, sep in zip(idx, sep2d)]
 
 
 def reason(record: dict, hosts: dict[str, tuple[int, int]]) -> str:
@@ -72,10 +72,10 @@ def run(
     now = datetime.fromisoformat(at)
     removed = dict.fromkeys(("classified", "faint", "old"), 0)
     kept = []
-    for r, classified in zip(records, _near(records, typed)):
+    for r, row in zip(records, _match(records, typed)):
         mag = (r.get("latest") or {}).get("mag")
         age = (now - datetime.fromisoformat(r["t_first"])).total_seconds() / 86400
-        if classified:
+        if row is not None:
             removed["classified"] += 1
         elif mag is None or mag > FAINTEST:
             removed["faint"] += 1
@@ -97,8 +97,28 @@ def run(
     return path
 
 
+def score(at: str, out: Path = OUT, tns_csv: Path = tns.OUT) -> Path:
+    cutoff = datetime.fromisoformat(at).date() - timedelta(days=30)
+    picks = [
+        {"date": path.stem, "id": p["id"], "ra": p["ra"], "dec": p["dec"]}
+        for path in sorted(out.glob("????-??-??.json"))
+        if date.fromisoformat(path.stem) < cutoff
+        for p in json.loads(path.read_text())["picks"]
+    ]
+    with tns_csv.open(newline="") as f:
+        typed = [row for row in csv.DictReader(f) if row["type"]]
+    for p, row in zip(picks, _match(picks, typed)):
+        if row is not None:
+            p |= {"tns": row["name"], "class": row["type"]}
+    path = out / "scored.json"
+    path.write_text(json.dumps({"date": at[:10], "picks": picks}))
+    return path
+
+
 def main() -> None:
-    run(datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run(at)
+    score(at)
 
 
 if __name__ == "__main__":
