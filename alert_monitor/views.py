@@ -41,7 +41,7 @@ def build(objects: Path = OBJECTS, sanity: Path = SANITY) -> dict:
     header = json.loads(headers[-1].read_text())
     day = gzip.decompress((objects / f"{header['date']}.jsonl.gz").read_bytes()).decode()
     records = [json.loads(line) for line in day.splitlines()]
-    rows = [row for line in sanity.read_text().splitlines() if (row := json.loads(line))["check"] == "sn_share"]
+    rows = [row for line in sanity.read_text().splitlines() if (row := json.loads(line))["check"] == "sn_share" and "error" not in row]
     shares = {row["date"]: row["value"] for row in rows}
     labels: dict[str, Counter] = {}
     for label in (label for r in records for label in r["labels"]):

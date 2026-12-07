@@ -55,12 +55,53 @@ def test_checks_in_order_with_known_values():
         ("tns_direct", "not configured", 0, []),
     ]
     assert labels.run(SNAP, env={}) == [
-        {"date": DAY, "check": c, "value": v, "n": n, "examples": ex} for c, v, n, ex in expected
+        {"date": DAY, "check": c, "value": v, "n": n, "examples": ex, "skipped": 0} for c, v, n, ex in expected
     ]
     rows = labels.run(many(30), env={})
     assert [r["check"] for r in rows] == [*CHECKS, "tns_direct"]
     assert all(r["date"] == DAY and len(r["examples"]) <= 10 for r in rows)
     assert rows[0]["examples"] == list(range(10))
+
+
+def test_rows_missing_tns_type_and_score_pass_every_check():
+    bare = [{k: v for k, v in r.items() if k not in ("f:xm_tns_type", "f:clf_cats_score")} for r in SNAP["rows"][:3]]
+    no_class = {k: v for k, v in SNAP["rows"][0].items() if k != "f:clf_cats_class"}
+    rows = labels.run({"header": SNAP["header"], "rows": [*SNAP["rows"], *bare, no_class]}, env={})
+    assert [r["check"] for r in rows] == [*CHECKS, "tns_direct"]
+    assert not any("error" in r for r in rows)
+    assert {r["check"]: r["skipped"] for r in rows} == {
+        "sn_share": 1, "score_median": 4, "sn_long_lived": 1, "sn_star_match": 1,
+        "unknown_codes": 1, "crossmatch_fail": 0, "tns_agreement": 4, "tns_direct": 0,
+    }
+    full = by_check(SNAP)
+    for r in rows:
+        if r["check"] in ("score_median", "unknown_codes", "tns_agreement"):
+            assert r["value"] == full[r["check"]]["value"]
+
+
+def test_throwing_check_is_recorded_and_others_run(monkeypatch, tmp_path):
+    def sn_share(rows):
+        raise KeyError("f:xm_tns_type")
+
+    def unknown_codes(rows):
+        raise TypeError("boom")
+
+    raising = {f.__name__: f for f in (sn_share, unknown_codes)}
+    clean = labels.run(SNAP, env={})
+    monkeypatch.setattr(labels, "CHECKS", tuple((raising.get(c.__name__, c), f) for c, f in labels.CHECKS))
+    rows = labels.run(SNAP, env={})
+    assert rows[0] == {"date": DAY, "check": "sn_share", "error": "KeyError: 'f:xm_tns_type'"}
+    assert rows[4] == {"date": DAY, "check": "unknown_codes", "error": "TypeError: boom"}
+    assert [r for i, r in enumerate(rows) if i not in (0, 4)] == [r for i, r in enumerate(clean) if i not in (0, 4)]
+    labels.write(rows, tmp_path)
+    assert [json.loads(x) for x in (tmp_path / "label_sanity.jsonl").read_text().splitlines()] == json.loads(json.dumps(rows))
+    lines = (tmp_path / "label_sanity.md").read_text().splitlines()
+    assert "- sn_share: error KeyError: 'f:xm_tns_type'" in lines
+    assert "- unknown_codes: error TypeError: boom" in lines
+    table = [x.strip("| ").split(" | ") for x in lines[lines.index("|---|---|---|---|") + 1 :]]
+    today = {m: now for m, now, _, _ in table}
+    assert all(today[m] == "n/a" for m in today if m.startswith(("sn_share", "unknown_codes")))
+    assert today["crossmatch_fail"] == "20.0%"
 
 
 def test_unknown_code_outside_classified():

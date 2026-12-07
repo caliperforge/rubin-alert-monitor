@@ -50,6 +50,7 @@ def test_sn_share_curves_cover_every_sanity_date(tmp_path):
         assert sn[key] == {d: v[key] for d, v in latest.items()}
     assert sn["overall"] == {"2026-11-15": 0.85, "2026-11-16": 0.8}
     assert list(sn["overall"]) == ["2026-11-15", "2026-11-16"]
+    assert all("2026-11-17" not in curve for curve in sn.values())
 
 
 def test_label_counts_and_contested(tmp_path):

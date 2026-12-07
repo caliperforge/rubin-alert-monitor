@@ -40,19 +40,19 @@ def share(part: int, whole: int) -> float | None:
 
 
 def is_sn(row: dict) -> bool:
-    return row["f:clf_cats_class"] == SN
+    return row.get("f:clf_cats_class") == SN
 
 
 def classified(rows: list[dict]) -> list[dict]:
-    return [r for r in rows if r["f:clf_cats_class"] in CLASSIFIED]
+    return [r for r in rows if r.get("f:clf_cats_class") in CLASSIFIED]
 
 
-def detections(row: dict) -> int:
-    return row["r:nDiaSources"]
+def detections(row: dict) -> int | None:
+    return row.get("r:nDiaSources")
 
 
 def days(row: dict) -> float | None:
-    first, last = row["f:firstDiaSourceMjdTaiFink"], row["r:midpointMjdTai"]
+    first, last = row.get("f:firstDiaSourceMjdTaiFink"), row.get("r:midpointMjdTai")
     return None if first is None or last is None else last - first
 
 
@@ -86,12 +86,12 @@ def score_median(rows: list[dict]) -> tuple[dict, int, list[dict]]:
     value = {
         **{
             code: {
-                b: statistics.median(scores) if (scores := [s for r in rs if r["f:clf_cats_class"] == code and (s := r["f:clf_cats_score"]) is not None]) else None
+                b: statistics.median(scores) if (scores := [s for r in rs if r.get("f:clf_cats_class") == code and (s := r.get("f:clf_cats_score")) is not None]) else None
                 for b, rs in groups.items()
             }
             for code in CLASSIFIED
         },
-        "skipped": sum(r["f:clf_cats_score"] is None for r in cl),
+        "skipped": sum(r.get("f:clf_cats_score") is None for r in cl),
     }
     return value, len(cl), []
 
@@ -104,17 +104,17 @@ def sn_long_lived(rows: list[dict]) -> tuple[dict, int, list[dict]]:
 
 def sn_star_match(rows: list[dict]) -> tuple[int, int, list[dict]]:
     sn = [r for r in rows if is_sn(r)]
-    hits = [r for r in sn if r["f:main_label_crossmatch"] in NOT_HOST]
+    hits = [r for r in sn if r.get("f:main_label_crossmatch") in NOT_HOST]
     return len(hits), len(sn), hits
 
 
 def unknown_codes(rows: list[dict]) -> tuple[dict, int, list[dict]]:
-    odd = [r for r in rows if r["f:clf_cats_class"] not in LABELS]
-    return {"count": len(odd), "codes": sorted({r["f:clf_cats_class"] for r in odd})}, len(rows), odd
+    odd = [r for r in rows if r.get("f:clf_cats_class") not in LABELS]
+    return {"count": len(odd), "codes": sorted({r.get("f:clf_cats_class") for r in odd})}, len(rows), odd  # pyright: ignore[reportArgumentType]
 
 
 def crossmatch_fail(rows: list[dict]) -> tuple[float | None, int, list[dict]]:
-    fails = [r for r in rows if r["f:main_label_crossmatch"] == "Fail"]
+    fails = [r for r in rows if r.get("f:main_label_crossmatch") == "Fail"]
     return share(len(fails), len(rows)), len(rows), fails
 
 
@@ -126,34 +126,51 @@ def tns_code(tns_type: str) -> int | None:
 
 
 def tns_agreement(rows: list[dict]) -> tuple[dict, int, list[dict]]:
-    matched = [r for r in rows if r["f:xm_tns_type"] is not None]
-    mapped = [(r, c) for r in matched if (c := tns_code(r["f:xm_tns_type"])) is not None]
-    agree = sum(r["f:clf_cats_class"] == c for r, c in mapped)
+    matched = [(r, t) for r in rows if (t := r.get("f:xm_tns_type")) is not None]
+    mapped = [(r, c) for r, t in matched if (c := tns_code(t)) is not None]
+    agree = sum(r.get("f:clf_cats_class") == c for r, c in mapped)
     percent = 100 * agree / len(mapped) if len(mapped) >= MIN_TNS else None
     value = {"matched": len(matched), "mapped": len(mapped), "agree": agree, "percent": percent}
-    return value, len(matched), [r for r, c in mapped if r["f:clf_cats_class"] != c]
+    return value, len(matched), [r for r, c in mapped if r.get("f:clf_cats_class") != c]
 
 
 def tns_direct(env: Mapping[str, str]) -> tuple[str, int, list[dict]]:
     return ("configured" if all(k in env for k in TNS_ENV) else "not configured"), 0, []
 
 
-CHECKS = (sn_share, score_median, sn_long_lived, sn_star_match, unknown_codes, crossmatch_fail, tns_agreement)
+CHECKS = (
+    (sn_share, ("f:clf_cats_class", "r:nDiaSources", "f:firstDiaSourceMjdTaiFink", "r:midpointMjdTai")),
+    (score_median, ("f:clf_cats_class", "f:clf_cats_score", "r:nDiaSources")),
+    (sn_long_lived, ("f:clf_cats_class", "f:firstDiaSourceMjdTaiFink", "r:midpointMjdTai")),
+    (sn_star_match, ("f:clf_cats_class", "f:main_label_crossmatch")),
+    (unknown_codes, ("f:clf_cats_class",)),
+    (crossmatch_fail, ("f:main_label_crossmatch",)),
+    (tns_agreement, ("f:xm_tns_type", "f:clf_cats_class")),
+)
+
+
+def result(day: str, name: str, check, arg, skipped: int) -> dict:
+    try:
+        value, n, examples = check(arg)
+    except Exception as exc:  # noqa: BLE001
+        return {"date": day, "check": name, "error": f"{type(exc).__name__}: {exc}"}
+    return {
+        "date": day,
+        "check": name,
+        "value": value,
+        "n": n,
+        "examples": [r.get("r:diaObjectId") for r in examples[:MAX_EXAMPLES]],
+        "skipped": skipped,
+    }
 
 
 def run(snap: dict, env: Mapping[str, str] = os.environ) -> list[dict]:
-    rows = snap["rows"]
-    results = [(check.__name__, check(rows)) for check in CHECKS] + [("tns_direct", tns_direct(env))]
-    return [
-        {
-            "date": snap["header"]["date"],
-            "check": name,
-            "value": value,
-            "n": n,
-            "examples": [r["r:diaObjectId"] for r in examples[:MAX_EXAMPLES]],
-        }
-        for name, (value, n, examples) in results
-    ]
+    rows, day = snap["rows"], snap["header"]["date"]
+    out = []
+    for check, fields in CHECKS:
+        kept = [r for r in rows if all(f in r for f in fields)]
+        out.append(result(day, check.__name__, check, kept, len(rows) - len(kept)))
+    return [*out, result(day, "tns_direct", tns_direct, env, 0)]
 
 
 def pct(x: float | None) -> str:
@@ -161,6 +178,8 @@ def pct(x: float | None) -> str:
 
 
 def check_line(row: dict) -> str:
+    if "error" in row:
+        return f"- {row['check']}: error {row['error']}"
     if row["check"] != "tns_agreement":
         return f"- {row['check']}: {json.dumps(row['value'])} (n={row['n']})"
     v = row["value"]
@@ -170,15 +189,16 @@ def check_line(row: dict) -> str:
 
 
 def measures(by: dict[str, dict]) -> dict[str, float | None]:
-    sn, aged, odd = by["sn_share"]["value"], by["sn_long_lived"], by["unknown_codes"]
-    return {
-        "sn_share overall": sn["overall"],
-        **{f"sn_share {name}": sn["days"][name] for name, _, _ in DAYS},
-        "sn_long_lived 100+": share(aged["value"]["100+"], aged["n"]),
-        "sn_long_lived 200+": share(aged["value"]["200+"], aged["n"]),
-        "crossmatch_fail": by["crossmatch_fail"]["value"],
-        "unknown_codes": share(odd["value"]["count"], odd["n"]),
-    }
+    now = {**dict.fromkeys(BASELINE), "crossmatch_fail": by["crossmatch_fail"].get("value")}
+    if "error" not in (sn := by["sn_share"]):
+        now["sn_share overall"] = sn["value"]["overall"]
+        now |= {f"sn_share {name}": sn["value"]["days"][name] for name, _, _ in DAYS}
+    if "error" not in (aged := by["sn_long_lived"]):
+        now["sn_long_lived 100+"] = share(aged["value"]["100+"], aged["n"])
+        now["sn_long_lived 200+"] = share(aged["value"]["200+"], aged["n"])
+    if "error" not in (odd := by["unknown_codes"]):
+        now["unknown_codes"] = share(odd["value"]["count"], odd["n"])
+    return now
 
 
 def verdict(now: float | None, base: float, n: int) -> str:
@@ -191,7 +211,7 @@ def verdict(now: float | None, base: float, n: int) -> str:
 
 def summary(rows: list[dict]) -> str:
     by = {r["check"]: r for r in rows}
-    now, n = measures(by), by["unknown_codes"]["n"]
+    now, n = measures(by), by["unknown_codes"].get("n", 0)
     table = [f"| {m} | {pct(now[m])} | {pct(base)} | {verdict(now[m], base, n)} |" for m, base in BASELINE.items()]
     head = ["", "| measure | today | baseline | verdict |", "|---|---|---|---|"]
     return "\n".join([f"# Label sanity {rows[0]['date']}", "", *map(check_line, rows), *head, *table, ""])
