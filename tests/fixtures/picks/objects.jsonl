@@ -20,3 +20,4 @@
 {"id":"f02","ra":31.0,"dec":-5.0,"t_first":"2026-12-06T11:00:00.000Z","labels":[{"broker":"lasair","label":"sn","raw":"SN","score":null,"at":"2026-12-07T00:00:00Z"}],"contested":false}
 {"id":"f03","ra":32.0,"dec":-5.0,"t_first":"2026-12-06T11:00:00.000Z","latest":{"mag":null,"band":null,"mjd":61381.4,"flux_njy":null,"broker":"fink"},"labels":[{"broker":"fink","label":"sn","raw":"11","score":0.9,"at":"2026-12-07T00:00:00Z"}],"contested":false}
 {"id":"o01","ra":33.0,"dec":-5.0,"t_first":"2026-11-23T10:00:00.000Z","latest":{"mag":18.0,"band":"r","mjd":61381.4,"flux_njy":229086.8,"broker":"fink"},"labels":[{"broker":"fink","label":"sn","raw":"11","score":0.9,"at":"2026-12-07T00:00:00Z"}],"contested":false}
+{"id":"n01","ra":35.0,"dec":45.0,"t_first":"2026-12-06T11:00:00.000Z","latest":{"mag":18.0,"band":"r","mjd":61381.4,"flux_njy":229086.8,"broker":"fink"},"labels":[{"broker":"fink","label":"sn","raw":"11","score":0.9,"at":"2026-12-07T00:00:00Z"}],"contested":false}

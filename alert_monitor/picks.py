@@ -4,7 +4,10 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from astropy.coordinates import SkyCoord
+import astropy.units as u
+import numpy as np
+from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_sun
+from astropy.time import Time
 
 from alert_monitor import tns
 from alert_monitor.merge import MATCH
@@ -18,6 +21,18 @@ OLDEST = 14
 KEEP = 15
 RARE = {"nuclear"}
 HOST = {3: "host spec-z", 2: "host photo-z"}
+SITES = {
+    name: EarthLocation.from_geodetic(lon * u.deg, lat * u.deg, height * u.m)
+    for name, (lon, lat, height) in {
+        "Cerro Pachón": (-70.7494, -30.2444, 2650),
+        "La Silla": (-70.7380, -29.2563, 2400),
+        "Sutherland": (20.8107, -32.3783, 1798),
+        "Siding Spring": (149.0644, -31.2733, 1164),
+    }.items()
+}
+LOWEST = 30
+DARK = -18
+NIGHT = np.linspace(0, 24, 145) * u.hour
 
 
 def _day(path: Path) -> list[dict]:
@@ -31,6 +46,22 @@ def _near(records: list[dict], rows: list[dict]) -> list[bool]:
     coords = SkyCoord(ra=[r["ra"] for r in records], dec=[r["dec"] for r in records], unit="deg")
     _, sep2d, _ = coords.match_to_catalog_sky(catalogue)
     return [bool(sep < MATCH) for sep in sep2d]
+
+
+def up(records: list[dict], at: str) -> list[dict[str, float]]:
+    if not records:
+        return []
+    times = Time(at[:19], format="isot", scale="utc") + NIGHT
+    coords = SkyCoord(ra=[[r["ra"]] for r in records], dec=[[r["dec"]] for r in records], unit="deg")
+    sun = get_sun(times)
+    hours: list[dict[str, float]] = [{} for _ in records]
+    for name, site in SITES.items():
+        frame = AltAz(obstime=times, location=site)
+        dark = sun.transform_to(frame).frame.alt.deg < DARK
+        for h, k in zip(hours, ((coords.transform_to(frame).frame.alt.deg > LOWEST) & dark).sum(axis=1)):
+            if k >= 6:
+                h[name] = round(int(k) / 6, 1)
+    return hours
 
 
 def reason(record: dict, hosts: dict[str, tuple[int, int]]) -> str:
@@ -70,7 +101,7 @@ def run(
     h = json.loads(hosts.read_text())
     host = dict(zip(h["id"], zip(h["hk"], h["z"])))
     now = datetime.fromisoformat(at)
-    removed = dict.fromkeys(("classified", "faint", "old"), 0)
+    removed = dict.fromkeys(("classified", "faint", "old", "not_up"), 0)
     kept = []
     for r, classified in zip(records, _near(records, typed)):
         mag = (r.get("latest") or {}).get("mag")
@@ -83,13 +114,15 @@ def run(
             removed["old"] += 1
         else:
             kept.append((mag, age, r))
-    kept.sort(key=lambda k: k[:2])
+    sites = up([r for _, _, r in kept], at)
+    removed["not_up"] = sites.count({})
+    ranked = sorted(((*k, s) for k, s in zip(kept, sites) if s), key=lambda k: k[:2])
     picks = [
         {
             "id": r["id"], "ra": r["ra"], "dec": r["dec"], "mag": round(mag, 2), "band": r["latest"]["band"],
-            "age_days": round(age, 1), "reason": reason(r, host),
+            "age_days": round(age, 1), "sites": s, "reason": reason(r, host),
         }
-        for mag, age, r in kept[:KEEP]
+        for mag, age, r, s in ranked[:KEEP]
     ]
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{at[:10]}.json"

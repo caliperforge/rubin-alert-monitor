@@ -3,11 +3,18 @@ import json
 from pathlib import Path
 
 import pytest
+from astropy.utils import iers
 
 from alert_monitor import picks
 
 FIX = Path(__file__).parent / "fixtures" / "picks"
 AT = "2026-12-07T11:00:00Z"
+
+
+@pytest.fixture(autouse=True)
+def offline():
+    with iers.conf.set_temp("auto_download", False):
+        yield
 
 
 def lay(folder: Path, date: str, text: str) -> None:
@@ -52,18 +59,33 @@ def test_older_than_14_days_is_removed_and_14_passes(tmp_path):
 
 def test_ranked_by_mag_then_youth_and_capped_at_15(tmp_path):
     out = run(tmp_path)
-    assert (out["date"], out["candidates"]) == ("2026-12-07", 23)
+    assert (out["date"], out["candidates"]) == ("2026-12-07", 24)
     assert ids(out) == [
         "p01", "p02", "p03", "p05", "p04", "p06", "p07", "p08", "p09", "p10", "t01", "p11", "p12", "p13", "p14",
     ]
-    assert out["picks"][0] == {
+    p01 = out["picks"][0]
+    assert {k: v for k, v in p01.items() if k != "sites"} == {
         "id": "p01", "ra": 10.0, "dec": -5.0, "mag": 18.0, "band": "g", "age_days": 2.0,
         "reason": "brokers disagree: agn/sn",
     }
+    assert p01["sites"].keys() == picks.SITES.keys() and min(p01["sites"].values()) >= 1
+
+
+def test_north_of_every_site_is_removed_not_up(tmp_path):
+    out = run(tmp_path)
+    assert out["removed"]["not_up"] == 1
+    assert "n01" not in ids(out)
+
+
+def test_south_pole_is_up_all_night_from_three_sites_not_la_silla():
+    [sites] = picks.up([{"ra": 0.0, "dec": -90.0}], AT)
+    assert sites.keys() == {"Cerro Pachón", "Sutherland", "Siding Spring"}
+    assert sites["Cerro Pachón"] == pytest.approx(6.8, abs=0.2)
+    assert sites["Sutherland"] == pytest.approx(6.5, abs=0.2)
 
 
 def test_no_truthfirst_day_adds_nothing(tmp_path):
-    assert run(tmp_path, truthfirst=False)["candidates"] == 22
+    assert run(tmp_path, truthfirst=False)["candidates"] == 23
 
 
 def test_no_objects_day_raises(tmp_path):
@@ -86,7 +108,8 @@ def test_empty_newest_objects_day_writes_zero_counts(tmp_path):
         AT, tmp_path / "objects", tmp_path / "truthfirst", FIX / "objects.csv", FIX / "hosts.json", tmp_path / "picks"
     )
     assert json.loads(path.read_text()) == {
-        "date": "2026-12-07", "candidates": 0, "removed": {"classified": 0, "faint": 0, "old": 0}, "picks": [],
+        "date": "2026-12-07", "candidates": 0, "removed": {"classified": 0, "faint": 0, "old": 0, "not_up": 0},
+        "picks": [],
     }
 
 
@@ -101,5 +124,6 @@ def test_reason_parts_in_order(tmp_path):
 def test_nothing_passes_still_writes_counts(tmp_path):
     out = run(tmp_path, "2027-01-01T00:00:00Z")
     assert out == {
-        "date": "2027-01-01", "candidates": 23, "removed": {"classified": 1, "faint": 3, "old": 19}, "picks": [],
+        "date": "2027-01-01", "candidates": 24, "removed": {"classified": 1, "faint": 3, "old": 20, "not_up": 0},
+        "picks": [],
     }
