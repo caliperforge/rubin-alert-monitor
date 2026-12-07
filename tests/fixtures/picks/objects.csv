@@ -1,0 +1,3 @@
+name,ra,dec,type,redshift,discoverydate,lastmodified,reporting_group,source_group
+2026abc,150.0003,2.0,SN Ia,0.05,2026-12-06 10:00:00,2026-12-07 00:00:00,ZTF,ZTF
+2026abd,15.0,-5.0,,,2026-12-06 10:00:00,2026-12-07 00:00:00,LSST,LSST

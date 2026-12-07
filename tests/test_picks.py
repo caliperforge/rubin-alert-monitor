@@ -1,0 +1,105 @@
+import gzip
+import json
+from pathlib import Path
+
+import pytest
+
+from alert_monitor import picks
+
+FIX = Path(__file__).parent / "fixtures" / "picks"
+AT = "2026-12-07T11:00:00Z"
+
+
+def lay(folder: Path, date: str, text: str) -> None:
+    folder.mkdir(exist_ok=True)
+    (folder / f"{date}.jsonl.gz").write_bytes(gzip.compress(text.encode()))
+
+
+def run(tmp_path, at=AT, truthfirst=True, tns_csv=FIX / "objects.csv") -> dict:
+    objects, tf = tmp_path / "objects", tmp_path / "truthfirst"
+    lay(objects, "2026-12-06", "")
+    lay(objects, "2026-12-07", (FIX / "objects.jsonl").read_text())
+    tf.mkdir()
+    if truthfirst:
+        lay(tf, "2026-12-07", (FIX / "truthfirst.jsonl").read_text())
+    path = picks.run(at, objects, tf, tns_csv, FIX / "hosts.json", tmp_path / "picks")
+    assert path == tmp_path / "picks" / f"{at[:10]}.json"
+    return json.loads(path.read_text())
+
+
+def ids(out: dict) -> list[str]:
+    return [p["id"] for p in out["picks"]]
+
+
+def test_classified_within_2_arcsec_is_removed(tmp_path):
+    out = run(tmp_path)
+    assert out["removed"]["classified"] == 1
+    assert "c01" not in ids(out)
+    assert "p06" in ids(out)
+
+
+def test_faint_no_latest_and_null_mag_are_removed_and_20_5_passes(tmp_path):
+    out = run(tmp_path)
+    assert out["removed"]["faint"] == 3
+    assert out["candidates"] - sum(out["removed"].values()) == 18
+
+
+def test_older_than_14_days_is_removed_and_14_passes(tmp_path):
+    out = run(tmp_path)
+    assert out["removed"]["old"] == 1
+    assert "o01" not in ids(out)
+
+
+def test_ranked_by_mag_then_youth_and_capped_at_15(tmp_path):
+    out = run(tmp_path)
+    assert (out["date"], out["candidates"]) == ("2026-12-07", 23)
+    assert ids(out) == [
+        "p01", "p02", "p03", "p05", "p04", "p06", "p07", "p08", "p09", "p10", "t01", "p11", "p12", "p13", "p14",
+    ]
+    assert out["picks"][0] == {
+        "id": "p01", "ra": 10.0, "dec": -5.0, "mag": 18.0, "band": "g", "age_days": 2.0,
+        "reason": "brokers disagree: agn/sn",
+    }
+
+
+def test_no_truthfirst_day_adds_nothing(tmp_path):
+    assert run(tmp_path, truthfirst=False)["candidates"] == 22
+
+
+def test_no_objects_day_raises(tmp_path):
+    with pytest.raises(FileNotFoundError, match="jsonl.gz"):
+        picks.run(AT, tmp_path, tmp_path, FIX / "objects.csv", FIX / "hosts.json", tmp_path / "picks")
+
+
+def test_tns_with_no_rows_classifies_nothing(tmp_path):
+    header = tmp_path / "tns.csv"
+    header.write_text((FIX / "objects.csv").read_text().splitlines()[0] + "\n")
+    out = run(tmp_path, tns_csv=header)
+    assert out["removed"]["classified"] == 0
+    assert "c01" in ids(out)
+
+
+def test_empty_newest_objects_day_writes_zero_counts(tmp_path):
+    lay(tmp_path / "objects", "2026-12-07", "")
+    (tmp_path / "truthfirst").mkdir()
+    path = picks.run(
+        AT, tmp_path / "objects", tmp_path / "truthfirst", FIX / "objects.csv", FIX / "hosts.json", tmp_path / "picks"
+    )
+    assert json.loads(path.read_text()) == {
+        "date": "2026-12-07", "candidates": 0, "removed": {"classified": 0, "faint": 0, "old": 0}, "picks": [],
+    }
+
+
+def test_reason_parts_in_order(tmp_path):
+    reasons = {p["id"]: p["reason"] for p in run(tmp_path)["picks"]}
+    assert reasons["p02"] == "ALeRCE: nuclear; host spec-z 0.042; rare class: lasair NT"
+    assert reasons["p03"] == "brokers disagree: nuclear/sn; host photo-z 0.315; rare class: lasair NT"
+    assert reasons["p06"] == "ALeRCE: off-nuclear"
+    assert reasons["p04"] == reasons["p05"] == "no broker flag"
+
+
+def test_nothing_passes_still_writes_counts(tmp_path):
+    out = run(tmp_path, "2027-01-01T00:00:00Z")
+    assert out == {
+        "date": "2027-01-01", "candidates": 23, "removed": {"classified": 1, "faint": 3, "old": 19}, "picks": [],
+    }

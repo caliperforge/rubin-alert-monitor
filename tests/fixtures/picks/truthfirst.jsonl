@@ -1,0 +1,2 @@
+{"id":"p01","ra":10.0,"dec":-5.0,"t_first":"2026-12-05T11:00:00.000Z","latest":{"mag":10.0,"band":"g","mjd":61381.4,"flux_njy":363078054.8,"broker":"fink"},"labels":[{"broker":"fink","label":"sn","raw":"11","score":0.9,"at":"2026-12-07T00:00:00Z"}],"contested":false}
+{"id":"t01","ra":40.0,"dec":-5.0,"t_first":"2026-12-05T11:00:00.000Z","latest":{"mag":19.55,"band":"z","mjd":61381.4,"flux_njy":54954.1,"broker":"fink"},"labels":[{"broker":"lasair","label":"sn","raw":"SN","score":null,"at":"2026-12-07T00:00:00Z"}],"contested":false}

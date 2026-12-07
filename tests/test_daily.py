@@ -60,3 +60,12 @@ def test_bts_runs_between_truthfirst_and_truth_and_is_committed():
     assert STEPS.index(NAMED["truthfirst"]) + 1 == bts == runs.index("uv run python -m alert_monitor.truth") - 1
     commit = next(s for s in STEPS if "git push" in s.get("run", ""))
     assert " data/bts " in commit["run"]
+
+
+def test_picks_runs_after_hosts_before_commit_and_is_committed():
+    runs = [step.get("run", "") for step in STEPS]
+    hosts = next(i for i, run in enumerate(runs) if run.startswith("uv run python -m alert_monitor.hosts "))
+    commit = next(i for i, run in enumerate(runs) if "git push" in run)
+    assert runs[hosts + 1] == "uv run python -m alert_monitor.picks"
+    assert hosts + 2 == commit
+    assert " data/picks" in runs[commit]
