@@ -127,3 +127,32 @@ def test_nothing_passes_still_writes_counts(tmp_path):
         "date": "2027-01-01", "candidates": 24, "removed": {"classified": 1, "faint": 3, "old": 20, "not_up": 0},
         "picks": [],
     }
+
+
+def test_scored_marks_classified_picks_older_than_30_days(tmp_path):
+    folder = tmp_path / "picks"
+    folder.mkdir()
+    typed, untyped = {"id": "a", "ra": 150.0, "dec": 2.0}, {"id": "b", "ra": 15.0, "dec": -5.0}
+    (folder / "2026-11-06.json").write_text(json.dumps({"picks": [typed, untyped]}))
+    (folder / "2026-11-08.json").write_text(json.dumps({"picks": [{**typed, "id": "c"}]}))
+    tns_csv = tmp_path / "tns.csv"
+    header = (FIX / "objects.csv").read_text().splitlines()[0]
+    tns_csv.write_text(f"{header}\n2026xyz,150.0002,2.0,SN II,,,,,\n2026xza,15.0,-5.0,,,,,,\n")
+    path = picks.score(AT, folder, tns_csv)
+    assert path == folder / "scored.json"
+    assert json.loads(path.read_text()) == {
+        "date": "2026-12-07",
+        "picks": [
+            {"date": "2026-11-06", "id": "a", "ra": 150.0, "dec": 2.0, "tns": "2026xyz", "class": "SN II"},
+            {"date": "2026-11-06", "id": "b", "ra": 15.0, "dec": -5.0},
+        ],
+    }
+
+
+def test_scored_with_no_old_picks_is_empty(tmp_path):
+    folder = tmp_path / "picks"
+    folder.mkdir()
+    (folder / "2026-12-07.json").write_text(json.dumps({"picks": [{"id": "a", "ra": 150.0, "dec": 2.0}]}))
+    (folder / "scored.json").write_text(json.dumps({"date": "2026-10-01", "picks": []}))
+    path = picks.score(AT, folder, FIX / "objects.csv")
+    assert json.loads(path.read_text()) == {"date": "2026-12-07", "picks": []}
