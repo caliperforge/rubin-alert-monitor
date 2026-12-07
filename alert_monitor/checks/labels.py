@@ -84,11 +84,14 @@ def score_median(rows: list[dict]) -> tuple[dict, int, list[dict]]:
     cl = classified(rows)
     groups = by_bucket(cl, detections, DETECTIONS)
     value = {
-        code: {
-            b: statistics.median(scores) if (scores := [r["f:clf_cats_score"] for r in rs if r["f:clf_cats_class"] == code]) else None
-            for b, rs in groups.items()
-        }
-        for code in CLASSIFIED
+        **{
+            code: {
+                b: statistics.median(scores) if (scores := [s for r in rs if r["f:clf_cats_class"] == code and (s := r["f:clf_cats_score"]) is not None]) else None
+                for b, rs in groups.items()
+            }
+            for code in CLASSIFIED
+        },
+        "skipped": sum(r["f:clf_cats_score"] is None for r in cl),
     }
     return value, len(cl), []
 

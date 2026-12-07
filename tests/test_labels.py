@@ -45,6 +45,7 @@ def test_checks_in_order_with_known_values():
             13: {**none4, "2-4": 0.25, "50+": 0.125},
             21: {**none4, "5-9": 0.25, "10-49": 0.625},
             22: {**none4, "10-49": 0.5},
+            "skipped": 0,
         }, 13, []),
         ("sn_long_lived", {"100+": 2, "200+": 1}, 6, [3, 4]),
         ("sn_star_match", 1, 6, [2]),
@@ -69,6 +70,16 @@ def test_unknown_code_outside_classified():
     assert sn["overall"] == 6 / 13
     assert sn["detections"]["5-9"] == 2 / 3
     assert sn["days"]["<30"] == 0.5
+
+
+def test_score_median_skips_missing_scores():
+    row = SNAP["rows"][0]
+    rows = [{**row, "f:clf_cats_score": s} for s in (0.2, None, 0.4, 0.9)]
+    rows += [{**row, "f:clf_cats_class": c, "f:clf_cats_score": None} for c in (13, 31)]
+    value = by_check({"header": SNAP["header"], "rows": rows})["score_median"]["value"]
+    assert value[11]["2-4"] == 0.4
+    assert value[13]["2-4"] is None
+    assert value["skipped"] == 2
 
 
 def test_star_counts_galaxy_does_not():
