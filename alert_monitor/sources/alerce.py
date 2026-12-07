@@ -1,4 +1,6 @@
-from itertools import count
+import math
+from itertools import count, takewhile
+from time import monotonic
 from typing import cast
 
 from alerce.core import Alerce
@@ -13,7 +15,8 @@ CEILING = 400
 def fetch_field(field: dict, config: dict) -> list[dict]:
     client, rows, backfill = Alerce(), [], config.get("backfill")
     window = {"lastmjd": config["lastmjd"]} if "lastmjd" in config else {}
-    for page in count(1) if backfill else range(1, (CEILING if window else PAGES) + 1):
+    deadline = config.get("deadline", math.inf)
+    for page in takewhile(lambda _: monotonic() < deadline, count(1) if backfill else range(1, (CEILING if window else PAGES) + 1)):
         got = client.query_objects(
             survey="lsst",
             format="json",
@@ -31,8 +34,9 @@ def fetch_field(field: dict, config: dict) -> list[dict]:
         rows += got
         if len(got) < config["n"] or (window and not backfill and got[-1]["lastmjd"] <= window["lastmjd"][0]):
             break
-    detections = (cast("list[dict]", client.query_detections(row["oid"], format="json", survey="lsst")) for row in rows)
-    return [{**row, "newest": max(d, key=lambda x: x["mjd"], default=None)} for row, d in zip(rows, detections, strict=True)]
+    timely = takewhile(lambda _: monotonic() < deadline, rows)
+    detections = (cast("list[dict]", client.query_detections(row["oid"], format="json", survey="lsst")) for row in timely)
+    return [{**row, "newest": max(d, key=lambda x: x["mjd"], default=None)} for row, d in zip(rows, detections, strict=False)]
 
 
 def _pages(rows: list[dict], n: int, start: float | None) -> int:

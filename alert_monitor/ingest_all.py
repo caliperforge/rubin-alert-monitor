@@ -4,6 +4,7 @@ import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 
 from jsonschema import Draft202012Validator
 
@@ -20,14 +21,25 @@ SOURCES = {
 }
 
 
+class Capped(Exception):
+    pass
+
+
 def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[dict], dict]:
     errors: list[Exception] = []
     calls = 0
     results: list[list[dict]] = []
     skipped = {}
+    stopped = False
+    start = monotonic()
+    deadline = start + config["caps"][broker] * 60
+    print(f"{broker} start", file=sys.stderr)
 
     def tracked(*args):
-        nonlocal calls
+        nonlocal calls, stopped
+        if monotonic() >= deadline:
+            stopped = True
+            raise Capped
         calls += 1
         try:
             result = fetch(*args)
@@ -38,26 +50,35 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
             raise
         if broker == "alerce":
             results.append(result)
+        if monotonic() >= deadline:
+            stopped = True
         return result
 
+    got: list[dict] = []
     try:
-        got = list(records(config, at, fetch=tracked))
+        got.extend(records({**config, "deadline": deadline}, at, fetch=tracked))
+    except Capped:
+        pass
     except lasair.Skipped as exc:
         got, skipped = [], {"skipped": str(exc)}
     except Exception as exc:  # noqa: BLE001
         got = []
         if exc not in errors:
             errors.append(exc)
+    minutes = round((monotonic() - start) / 60, 1)
     entry = {
         "rows": len(got),
         "errors": [f"{type(e).__name__}: {e}" for e in errors]
-        + [f"Truncated: {k} filled {p} pages" for k, p in (alerce.capped(results, config) if broker == "alerce" else {}).items()],
+        + [f"Truncated: {k} filled {p} pages" for k, p in (alerce.capped(results, config) if broker == "alerce" else {}).items()]
+        + ([f"stopped at cap after {calls} calls, {minutes} min"] if stopped else []),
         "calls": calls,
+        "minutes": minutes,
         "unmapped": labels.unmapped(got).get(broker, {}),
-        **(alerce.paging(results, config, bool(errors)) if broker == "alerce" else {}),
-        **(lasair.watermark(len(got), config, bool(errors or skipped), at) if broker == "lasair" else {}),
+        **(alerce.paging(results, config, bool(errors or stopped)) if broker == "alerce" else {}),
+        **(lasair.watermark(len(got), config, bool(errors or skipped or stopped), at) if broker == "lasair" else {}),
         **skipped,
     }
+    print(f"{broker} end: {calls} calls, {len(got)} rows, {minutes} min", file=sys.stderr)
     return got, entry
 
 

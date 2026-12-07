@@ -184,6 +184,29 @@ def test_fetch_stops_at_ceiling_and_records_gap(monkeypatch):
     }
 
 
+@pytest.mark.parametrize(("deadline", "pages", "detected"), [(2, [1, 2], []), (5, [1, 2, 3], [0, 1])])
+def test_fetch_stops_paging_and_detections_at_deadline(monkeypatch, deadline, pages, detected):
+    now, queried, looked_up = [0], [], []
+
+    class Client:
+        def query_objects(self, **kwargs):
+            now[0] += 1
+            queried.append(kwargs["page"])
+            first = (kwargs["page"] - 1) * 2
+            return [{"oid": i, "lastmjd": 61400.0} for i in range(first, first + (2 if kwargs["page"] < 3 else 1))]
+
+        def query_detections(self, oid, **kwargs):
+            now[0] += 1
+            looked_up.append(oid)
+            return [{"mjd": 61400.0}]
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    monkeypatch.setattr(alerce, "monotonic", lambda: now[0])
+    got = alerce.fetch_field(CONFIG["fields"][0], {**CONFIG, "n": 2, "deadline": deadline})
+    assert (queried, looked_up) == (pages, detected)
+    assert [(row["oid"], row["newest"]) for row in got] == [(i, {"mjd": 61400.0}) for i in detected]
+
+
 @pytest.mark.parametrize("window", [{}, {"lastmjd": [61350.0, 61400.0]}])
 @pytest.mark.parametrize("short", [0, 1])
 def test_fetch_stops_on_short_page(monkeypatch, short, window):

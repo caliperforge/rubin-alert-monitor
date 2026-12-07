@@ -11,7 +11,7 @@ from astropy.time import Time
 from jsonschema import ValidationError
 
 from alert_monitor import ingest, ingest_all, labels, merge, views
-from alert_monitor.sources import alerce, antares, fink, pittgoogle
+from alert_monitor.sources import alerce, antares, fink, lasair, pittgoogle
 
 ROOT = Path(__file__).parents[1]
 CONESEARCH = json.loads((ROOT / "tests" / "fixtures" / "conesearch.json").read_text())
@@ -72,7 +72,8 @@ def test_fink_records_validate(valid):
         valid(r)
 
 
-def test_failing_broker_recorded_other_writes(tmp_path):
+def test_failing_broker_recorded_other_writes(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingest_all, "monotonic", lambda: 0.0)
     out = tmp_path / "objects"
     with pytest.raises(SystemExit, match="^1$"):
         ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=timeout))
@@ -82,6 +83,7 @@ def test_failing_broker_recorded_other_writes(tmp_path):
         "rows": 0,
         "errors": ["TimeoutError: timed out"],
         "calls": 1,
+        "minutes": 0.0,
         "unmapped": {},
         "pages": {},
         "truncated": False,
@@ -165,7 +167,51 @@ def test_all_brokers_failing_raises_and_writes_nothing(tmp_path):
     assert not (tmp_path / "objects").exists()
 
 
-def test_header_per_broker(tmp_path):
+def test_capped_broker_keeps_rows_and_later_brokers_run(tmp_path, monkeypatch):
+    now, calls = [0.0], []
+
+    def slow_alerce(field, config):
+        calls.append(field)
+        now[0] += 61
+        return alerce_replay(field, config)
+
+    def slow_lasair(endpoint, params, token):
+        calls.append(endpoint)
+        now[0] += 61
+        return []
+
+    monkeypatch.setattr(ingest_all, "monotonic", lambda: now[0])
+    monkeypatch.setenv("LASAIR_LSST_TOKEN", "token")
+    out = tmp_path / "objects"
+    write_day(out, "2026-11-06", {"alerce": {"lastmjd": {"150.1083,2.2336": 61000.0}}})
+    config = {**CONFIG, "caps": {"alerce": 1, "lasair": 1, "fink": 1}}
+    srcs = {"alerce": (alerce.records, slow_alerce), "lasair": (lasair.records, slow_lasair), "fink": (fink.records, fink_replay)}
+    with pytest.raises(SystemExit, match="^1$"):
+        ingest_all.run(config, AT, out, srcs)
+    brokers = header(out)["brokers"]
+    a, la, f = brokers["alerce"], brokers["lasair"], brokers["fink"]
+    assert calls == [FIELDS[0], "query/"]
+    assert (a["rows"], a["calls"], a["errors"]) == (len(ALERCE), 1, ["stopped at cap after 1 calls, 1.0 min"])
+    assert a["lastmjd"]["150.1083,2.2336"] == 61000.0
+    assert "gap" not in a
+    assert (la["calls"], la["errors"], la["last_run"]) == (1, ["stopped at cap after 1 calls, 1.0 min"], None)
+    assert (f["rows"], f["calls"], f["errors"]) == (len(records()), len(FIELDS), [])
+    assert (out / "2026-11-07.jsonl.gz").exists()
+
+
+def test_broker_start_and_end_logged_to_stderr(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(ingest_all, "monotonic", lambda: 0.0)
+    out = tmp_path / "objects"
+    ingest_all.run(CONFIG, AT, out, sources())
+    brokers = header(out)["brokers"]
+    assert capsys.readouterr().err == (
+        f"fink start\nfink end: {len(FIELDS)} calls, {brokers['fink']['rows']} rows, 0.0 min\n"
+        f"alerce start\nalerce end: {len(FIELDS)} calls, {brokers['alerce']['rows']} rows, 0.0 min\n"
+    )
+
+
+def test_header_per_broker(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingest_all, "monotonic", lambda: 0.0)
     calls = []
 
     def flaky(field, config):
@@ -187,6 +233,7 @@ def test_header_per_broker(tmp_path):
                 "rows": len(fink_rows),
                 "errors": ["TimeoutError: timed out"],
                 "calls": len(FIELDS) + 1,
+                "minutes": 0.0,
                 "unmapped": {k: n for k, n in fink_raw.items() if k not in labels.TABLE["fink"]},
                 "newest": max(r["t_last"] for r in fink_got),
                 "new_ids": len({r["id"] for r in fink_got}),
@@ -199,6 +246,7 @@ def test_header_per_broker(tmp_path):
                 "rows": len(ALERCE),
                 "errors": [],
                 "calls": len(FIELDS),
+                "minutes": 0.0,
                 "unmapped": {k: n for k, n in alerce_raw.items() if k not in labels.TABLE["alerce"]},
                 "pages": {f"{f['ra']},{f['dec']}": 1 for f in FIELDS},
                 "truncated": False,

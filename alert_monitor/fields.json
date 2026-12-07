@@ -1,6 +1,7 @@
 {
   "radius": 3600,
   "n": 100,
+  "caps": {"fink": 15, "alerce": 105, "lasair": 20, "antares": 20, "pittgoogle": 20},
   "columns": [
     "r:diaObjectId",
     "r:ra",

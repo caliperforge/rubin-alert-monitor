@@ -30,6 +30,11 @@ def token(monkeypatch):
     monkeypatch.setenv("LASAIR_LSST_TOKEN", "test-token")
 
 
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    monkeypatch.setattr(ingest_all, "monotonic", lambda: 0.0)
+
+
 def replay(calls):
     def fetch(endpoint, params, token):
         calls.append((endpoint, params))
@@ -87,18 +92,18 @@ def test_no_token_skips_before_any_call(monkeypatch, tmp_path, value):
     calls = []
     with pytest.raises(lasair.Skipped, match="no token"):
         list(lasair.records(FIELD0, AT, fetch=replay(calls)))
-    assert run(tmp_path, replay(calls))["lasair"] == {"rows": 0, "errors": [], "calls": 0, "unmapped": {}, "skipped": "no token", **NO_ROWS, **FAILED}
+    assert run(tmp_path, replay(calls))["lasair"] == {"rows": 0, "errors": [], "calls": 0, "minutes": 0.0, "unmapped": {}, "skipped": "no token", **NO_ROWS, **FAILED}
     assert calls == []
 
 
 @pytest.mark.parametrize(
     ("raised", "entry"),
     [
-        (URLError(ssl.SSLCertVerificationError()), {"rows": 0, "errors": [], "calls": 1, "unmapped": {}, "skipped": "host unreachable", **NO_ROWS, **FAILED}),
-        (URLError("refused"), {"rows": 0, "errors": ["URLError: <urlopen error refused>"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED}),
+        (URLError(ssl.SSLCertVerificationError()), {"rows": 0, "errors": [], "calls": 1, "minutes": 0.0, "unmapped": {}, "skipped": "host unreachable", **NO_ROWS, **FAILED}),
+        (URLError("refused"), {"rows": 0, "errors": ["URLError: <urlopen error refused>"], "calls": 1, "minutes": 0.0, "unmapped": {}, **NO_ROWS, **FAILED}),
         (
             HTTPError(lasair.HOST + "query/", 401, "Unauthorized", Message(), None),
-            {"rows": 0, "errors": ["HTTPError: HTTP Error 401: Unauthorized"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED},
+            {"rows": 0, "errors": ["HTTPError: HTTP Error 401: Unauthorized"], "calls": 1, "minutes": 0.0, "unmapped": {}, **NO_ROWS, **FAILED},
         ),
     ],
 )
@@ -129,7 +134,7 @@ def test_skipped_or_failed_pull_carries_last_run_forward(monkeypatch, tmp_path, 
 
 def test_zero_rows_recorded_as_error(tmp_path, token):
     empty = run(tmp_path / "empty", lambda *args: [])["lasair"]
-    assert empty == {"rows": 0, "errors": ["NoRows: every field query returned no rows"], "calls": 1, "unmapped": {}, **NO_ROWS, **FAILED}
+    assert empty == {"rows": 0, "errors": ["NoRows: every field query returned no rows"], "calls": 1, "minutes": 0.0, "unmapped": {}, **NO_ROWS, **FAILED}
     carried = run(tmp_path, lambda *args: [], 61340.5)["lasair"]
     assert (carried["last_run"], carried["empty"]) == (61340.5, "error")
     full = run(tmp_path / "full", replay([]), exits=False)
