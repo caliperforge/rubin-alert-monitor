@@ -16,8 +16,8 @@ def lay(objects: Path, header: dict, records: list[dict]) -> None:
     (objects / f"{header['date']}.jsonl.gz").write_bytes(gzip.compress(lines.encode()))
 
 
-def build(tmp_path, records=FIX["objects"]):
-    lay(tmp_path, FIX["header"], records)
+def build(tmp_path, records=FIX["objects"], header=FIX["header"]):
+    lay(tmp_path, header, records)
     sanity = tmp_path / "label_sanity.jsonl"
     sanity.write_text("".join(json.dumps(r) + "\n" for r in FIX["sanity"]))
     out = tmp_path / "views.json"
@@ -39,6 +39,17 @@ def test_tiles_show_failing_broker_with_error(tmp_path):
     }
     assert tiles["alerce"]["truncated"] is True
     assert tiles["fink"]["truncated"] is False
+
+
+def test_tile_defaults_missing_header_fields(tmp_path):
+    lasair = {k: v for k, v in FIX["header"]["brokers"]["lasair"].items() if k != "status"}
+    header = {**FIX["header"], "brokers": {**FIX["header"]["brokers"], "lasair": lasair, "antares": {}}}
+    tiles = build(tmp_path, header=header)["tiles"]
+    assert tiles["lasair"] == {
+        "rows": 0, "new_ids": 0, "stale": False, "truncated": False, "errors": ["HTTPError: HTTP Error 401: Unauthorized"],
+        "status": "unknown",
+    }
+    assert tiles["antares"] == {"rows": 0, "new_ids": 0, "stale": 0, "truncated": False, "errors": [], "status": "unknown"}
 
 
 def test_sn_share_curves_cover_every_sanity_date(tmp_path):

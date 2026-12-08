@@ -11,12 +11,12 @@ TOP = 50
 
 def tile(entry: dict) -> dict:
     return {
-        "rows": entry["rows"],
-        "new_ids": entry["new_ids"],
-        "stale": entry["stale"],
+        "rows": entry.get("rows", 0),
+        "new_ids": entry.get("new_ids", 0),
+        "stale": entry.get("stale", 0),
         "truncated": entry.get("truncated", False),
-        "errors": entry["errors"],
-        "status": entry["status"],
+        "errors": entry.get("errors", []),
+        "status": entry.get("status", "unknown"),
     }
 
 
