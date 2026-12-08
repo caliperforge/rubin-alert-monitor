@@ -42,23 +42,49 @@ jobs:
         env:
           LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
         continue-on-error: true
-      - run: uv run python -m alert_monitor.scores
-      - run: uv run python -m alert_monitor.checks.labels
-      - run: uv run python -m alert_monitor.views
-      - run: uv run python -m alert_monitor.points
-      - run: uv run python -m alert_monitor.hosts --fields-cache ${{ runner.temp }}/hosts --cache-release hosts-cache-v2
+      - id: scores
+        run: uv run python -m alert_monitor.scores
+        continue-on-error: true
+      - id: labels
+        run: uv run python -m alert_monitor.checks.labels
+        continue-on-error: true
+      - id: views
+        run: uv run python -m alert_monitor.views
+        continue-on-error: true
+      - id: points
+        run: uv run python -m alert_monitor.points
+        continue-on-error: true
+      - id: hosts
+        run: uv run python -m alert_monitor.hosts --fields-cache ${{ runner.temp }}/hosts --cache-release hosts-cache-v2
         env:
           GH_TOKEN: ${{ github.token }}
         continue-on-error: true
-      - run: uv run python -m alert_monitor.picks
-      - run: |
+      - id: picks
+        run: uv run python -m alert_monitor.picks
+        continue-on-error: true
+      - if: always()
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/snapshots data/objects results data/views.json data/points.json data/hosts.json data/tns data/truthfirst data/bts data/truth.json data/scores.json data/picks
           git diff --cached --quiet || git commit -m "daily: $(date -u +%F)"
           git push
-      - if: steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure' || steps.completeness.outcome == 'failure'
-        run: exit 1
+      - name: failed steps
+        if: always()
+        env:
+          OUTCOMES: >-
+            ingest_all=${{ steps.ingest_all.outcome }}
+            truthfirst=${{ steps.truthfirst.outcome }}
+            completeness=${{ steps.completeness.outcome }}
+            scores=${{ steps.scores.outcome }}
+            labels=${{ steps.labels.outcome }}
+            views=${{ steps.views.outcome }}
+            points=${{ steps.points.outcome }}
+            hosts=${{ steps.hosts.outcome }}
+            picks=${{ steps.picks.outcome }}
+        run: |
+          failed=$(printf '%s\n' $OUTCOMES | sed -n 's/=failure$//p' | xargs)
+          [ -z "$failed" ] || { echo "failed: $failed"; exit 1; }
       - name: remove gcp key
         if: always()
         run: rm -f "$RUNNER_TEMP/gcp-rubin-key.json"

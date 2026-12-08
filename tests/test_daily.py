@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -37,10 +38,35 @@ def test_truthfirst_follows_tns_and_fails_the_run_after_commit():
     assert truthfirst["continue-on-error"] is True
     commit = next(s for s in STEPS if "git push" in s.get("run", ""))
     assert " data/truthfirst " in commit["run"]
-    assert STEPS[STEPS.index(commit) + 1]["if"] == (
-        "steps.ingest_all.outcome == 'failure' || steps.truthfirst.outcome == 'failure'"
-        " || steps.completeness.outcome == 'failure'"
-    )
+    assert STEPS[STEPS.index(commit) + 1] is NAMED["failed steps"]
+    assert "truthfirst=${{ steps.truthfirst.outcome }}" in NAMED["failed steps"]["env"]["OUTCOMES"]
+
+
+def test_every_step_after_the_pulls_continues_and_the_commit_always_runs():
+    commit = next(s for s in STEPS if "git push" in s.get("run", ""))
+    derived = STEPS[STEPS.index(NAMED["completeness"]) + 1 : STEPS.index(commit)]
+    assert [s["id"] for s in derived] == ["scores", "labels", "views", "points", "hosts", "picks"]
+    assert all(s["continue-on-error"] is True for s in derived)
+    assert commit["if"] == "always()"
+
+
+def test_failed_steps_lists_every_continue_on_error_step_and_names_each_failure():
+    commit = next(s for s in STEPS if "git push" in s.get("run", ""))
+    failed = STEPS[STEPS.index(commit) + 1]
+    assert (failed["name"], failed["if"]) == ("failed steps", "always()")
+    ids = [s["id"] for s in STEPS if s.get("continue-on-error")]
+    assert failed["env"]["OUTCOMES"] == " ".join(f"{i}=${{{{ steps.{i}.outcome }}}}" for i in ids)
+
+    def run(outcomes):
+        env = {**os.environ, "OUTCOMES": re.sub(
+            r"\$\{\{ steps\.(\w+)\.outcome \}\}", lambda m: outcomes.get(m[1], "success"), failed["env"]["OUTCOMES"]
+        )}
+        return subprocess.run(["bash", "-ec", failed["run"]], check=False, env=env, capture_output=True, text=True)
+
+    done = run({"views": "failure", "picks": "failure"})
+    assert (done.returncode, done.stdout) == (1, "failed: views picks\n")
+    done = run({"hosts": "skipped", "picks": "skipped"})
+    assert (done.returncode, done.stdout) == (0, "")
 
 
 def test_completeness_runs_between_tns_and_commit_and_continues_on_error():
