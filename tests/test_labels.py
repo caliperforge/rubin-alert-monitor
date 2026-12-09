@@ -174,6 +174,19 @@ def test_small_fixture_verdicts(tmp_path):
     }
 
 
+def test_main_without_todays_snapshot_prints_and_writes_nothing(tmp_path, capsys):
+    labels.main(tmp_path / "snapshots", tmp_path / "results")
+    assert capsys.readouterr().out == f"labels: no snapshot today ({tmp_path / 'snapshots' / date.today().isoformat()}.json.gz)\n"
+    assert not (tmp_path / "results").exists()
+
+
+def test_main_with_todays_snapshot_writes_both_files(tmp_path, capsys):
+    snap = {**SNAP, "header": {**SNAP["header"], "date": date.today().isoformat()}}
+    labels.main(ingest.write_snapshot(snap, tmp_path / "snapshots").parent, tmp_path / "results")
+    assert sorted(p.name for p in (tmp_path / "results").iterdir()) == ["label_sanity.jsonl", "label_sanity.md"]
+    assert capsys.readouterr().out == ""
+
+
 @pytest.mark.live
 def test_live_label_rows():
     today = date.today().isoformat()

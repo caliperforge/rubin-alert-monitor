@@ -231,5 +231,13 @@ def load(day: str, snapshots: Path = SNAPSHOTS) -> dict:
         return json.load(f)
 
 
+def main(snapshots: Path = SNAPSHOTS, out_dir: Path = Path("results")) -> None:
+    day = date.today().isoformat()
+    if not (path := snapshots / f"{day}.json.gz").exists():
+        print(f"labels: no snapshot today ({path})")
+        return
+    write(run(load(day, snapshots)), out_dir)
+
+
 if __name__ == "__main__":
-    write(run(load(date.today().isoformat())))
+    main()
