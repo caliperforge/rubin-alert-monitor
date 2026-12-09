@@ -455,14 +455,39 @@ def test_backfill_reads_previous_header_gap(tmp_path):
     assert field not in FIELDS
 
 
-def test_invalid_record_refused(tmp_path):
+def test_invalid_record_dropped_and_counted(tmp_path, valid):
     def bad(field, config):
         rows = fink_replay(field, config)
         return [{**rows[0], "r:ra": 400}, *rows[1:]] if field == FIELDS[0] else rows
 
-    with pytest.raises(ValidationError):
-        ingest_all.run(CONFIG, AT, tmp_path / "objects", sources(fink_fetch=bad))
-    assert not (tmp_path / "objects").exists()
+    path = ingest_all.run(CONFIG, AT, tmp_path / "objects", sources(fink_fetch=bad))
+    got = [json.loads(line) for line in gzip.decompress(path.read_bytes()).decode().splitlines()]
+    merged = merge.merge(list(fink.records(CONFIG, AT, fetch=bad)) + list(alerce.records(CONFIG, AT, fetch=alerce_replay)))
+    [dropped] = [r for r in merged if r["ra"] == 400]
+    assert got == [r for r in merged if r is not dropped]
+    with pytest.raises(ValidationError) as exc:
+        valid(dropped)
+    entry = header(tmp_path / "objects")["brokers"]["fink"]
+    assert (entry["invalid"], entry["invalid_error"]) == (1, exc.value.message)
+
+
+def test_nan_in_broker_row_lands_as_null(tmp_path, valid):
+    def nan(field, config):
+        rows = fink_replay(field, config)
+        if field != FIELDS[0]:
+            return rows
+        return [{**rows[0], "r:mixedInstruments": float("nan")}, {**rows[1], "r:mixedInstruments": "nan"}, *rows[2:]]
+
+    path = ingest_all.run(CONFIG, AT, tmp_path / "objects", sources(fink_fetch=nan))
+    lines = gzip.decompress(path.read_bytes()).decode().splitlines()
+    assert path == tmp_path / "objects" / "2026-11-07.jsonl.gz"
+    assert not any("NaN" in line for line in lines)
+    got = {r["id"]: r for r in map(json.loads, lines)}
+    for r in got.values():
+        valid(r)
+    for row in fink_replay(FIELDS[0], CONFIG)[:2]:
+        assert got[str(row["r:diaObjectId"])]["mixed_instruments"] is None
+    assert "invalid" not in header(tmp_path / "objects")["brokers"]["fink"]
 
 
 def test_written_lines_validate(tmp_path, valid):

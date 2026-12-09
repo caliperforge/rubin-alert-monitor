@@ -1,12 +1,13 @@
 import gzip
 import json
+import math
 import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 from alert_monitor import ingest, labels, merge
 from alert_monitor.sources import alerce, antares, fink, lasair, pittgoogle
@@ -125,6 +126,25 @@ def _summary(day: str, brokers: dict, headers: list[dict]) -> str:
     )
 
 
+def _nan_to_null(row: dict) -> dict:
+    return {k: None if v == "nan" or (isinstance(v, float) and math.isnan(v)) else v for k, v in row.items()}
+
+
+def _valid(merged: list[dict], brokers: dict) -> list[dict]:
+    validate = Draft202012Validator(SCHEMA).validate
+    kept = []
+    for r in merged:
+        try:
+            validate(r)
+        except ValidationError as exc:
+            entry = brokers[r["source"]]
+            entry["invalid"] = entry.get("invalid", 0) + 1
+            entry.setdefault("invalid_error", exc.message)
+        else:
+            kept.append(r)
+    return kept
+
+
 def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOURCES, backfill=False) -> Path:
     previous = sorted(p for p in out_dir.glob("*.header.json") if p.name[:10] < at[:10])
     headers = [json.loads(p.read_text())["brokers"] for p in previous]
@@ -148,16 +168,13 @@ def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOU
     for broker, (records, fetch) in sources.items():
         rows, brokers[broker] = _broker(broker, records, fetch, {**config, "ours": got}, at)
         brokers[broker] |= _fresh(rows, headers[-1].get(broker, {}) if headers else {}, seen, at)
-        got += rows
+        got += [_nan_to_null(r) for r in rows]
     if not got:
         raise RuntimeError(f"no broker returned rows: { {b: e['errors'] for b, e in brokers.items()} }")
     for e in brokers.values():
         e["status"] = _status(e, brokers)
     merged = merge.merge(got)
-    validate = Draft202012Validator(SCHEMA).validate
-    for r in merged:
-        validate(r)
-    lines = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in merged)
+    lines = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in _valid(merged, brokers))
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{at[:10]}.jsonl.gz"
     path.write_bytes(gzip.compress(lines.encode(), mtime=0))
