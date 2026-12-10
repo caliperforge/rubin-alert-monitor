@@ -11,7 +11,6 @@ ROOT = Path(__file__).parents[1]
 CONESEARCH = json.loads((ROOT / "tests" / "fixtures" / "conesearch.json").read_text())
 ALERCE = json.loads((ROOT / "tests" / "fixtures" / "alerce_field.json").read_text())
 QUERY = json.loads((ROOT / "tests" / "fixtures" / "lasair_query.json").read_text())
-SHERLOCK = json.loads((ROOT / "tests" / "fixtures" / "lasair_sherlock.json").read_text())
 FINK = next(rows for rows in CONESEARCH.values() if rows)[0]
 AT = "2026-12-04T06:00:00Z"
 BROKERS = ["fink", "alerce", "antares", "lasair"]
@@ -44,7 +43,7 @@ def sources(asked, **fetches):
 
     def lasair(endpoint, params, token):
         asked["lasair"].append(endpoint)
-        return QUERY[:1] if endpoint == "query/" else {i: SHERLOCK[i] for i in params["objectIds"].split(",")}
+        return QUERY[:1]
 
     defaults = {"fink": fink, "alerce": alerce, "antares": antares, "lasair": lasair}
     return {b: (truthfirst.SOURCES[b][0], fetches.get(b, defaults[b])) for b in BROKERS}
@@ -78,7 +77,7 @@ def test_every_classified_object_asked_of_every_broker_on_every_run(tmp_path):
         header, asked = run(tmp_path, rows, at)
         assert asked["fink"] == asked["alerce"] == [(10.0, 2), (11.0, 2), (12.0, 2)]
         assert asked["antares"] == [f"{2 / 3600} degree"] * 3
-        assert asked["lasair"] == ["query/", "sherlock/object/"] * 3
+        assert asked["lasair"] == ["query/"] * 3
         assert {b: header["brokers"][b]["asked"] for b in BROKERS} == dict.fromkeys(BROKERS, 3)
 
 
@@ -101,12 +100,12 @@ def test_lasair_budget_and_raising_fetch_stop_only_their_broker(tmp_path):
     def refused(query, limit):
         raise ConnectionError("refused")
 
-    rows = [row(f"c{i}", 10 + i, "SN Ia") for i in range(51)]
+    rows = [row(f"c{i}", 10 + i, "SN Ia") for i in range(101)]
     header, _ = run(tmp_path, rows, antares=refused)
     brokers = header["brokers"]
-    assert brokers["lasair"] == {"asked": 50, "found": 50, "calls": 100, "stop": "100 calls an hour spent", "next": None, "cycle_days": None}
+    assert brokers["lasair"] == {"asked": 100, "found": 100, "calls": 100, "stop": "100 calls an hour spent", "next": None, "cycle_days": None}
     assert brokers["antares"] == {"asked": 0, "found": 0, "calls": 1, "stop": "ConnectionError: refused", "next": None, "cycle_days": None}
-    assert (brokers["fink"]["asked"], brokers["fink"]["stop"], brokers["alerce"]["asked"]) == (51, None, 51)
+    assert (brokers["fink"]["asked"], brokers["fink"]["stop"], brokers["alerce"]["asked"]) == (101, None, 101)
     assert gzip.decompress((tmp_path / "2026-12-04.jsonl.gz").read_bytes())
 
 
@@ -143,7 +142,7 @@ def test_header_fields_and_cycle(tmp_path):
             "fink": entry,
             "alerce": entry,
             "antares": {**entry, "found": 0},
-            "lasair": {**entry, "calls": 6},
+            "lasair": entry,
             "pittgoogle": {"asked": 2, "found": 1, "calls": 2, "stop": None},
         },
     }

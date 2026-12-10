@@ -1,7 +1,7 @@
 import json
 import os
 import ssl
-from math import ceil, cos, radians
+from math import cos, radians
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -11,7 +11,7 @@ from astropy.time import Time
 from alert_monitor import ingest, record
 
 HOST = "https://api.lasair.lsst.ac.uk/api/"
-SELECTED = "diaObjectId,ra,decl,nDiaSources,firstDiaSourceMjdTai,lastDiaSourceMjdTai"
+SELECTED = "objects.diaObjectId,objects.ra,objects.decl,objects.nDiaSources,objects.firstDiaSourceMjdTai,objects.lastDiaSourceMjdTai,sherlock_classifications.classification"
 HOURLY = 100
 
 
@@ -35,7 +35,7 @@ def fetch(endpoint: str, params: dict, token: str):
 
 
 def budget(config: dict) -> int:
-    return len(config["fields"]) * (1 + ceil(config["n"] / 10))
+    return len(config["fields"])
 
 
 def mjd(at: str) -> float:
@@ -70,16 +70,12 @@ def records(config: dict, at: str, fetch=fetch):
 
 
 def pull(conditions: str, limit: int, token: str, at: str, fetch, via: str | None):
-    query = {"selected": SELECTED, "tables": "objects", "conditions": conditions, "limit": limit}
+    query = {"selected": SELECTED, "tables": "objects,sherlock_classifications", "conditions": conditions, "limit": limit}
     rows = fetch("query/", query, token)
     if not isinstance(rows, list):
         raise ValueError(f"expected a JSON list, got {type(rows).__name__}")  # noqa: TRY004
-    for i in range(0, len(rows), 10):
-        batch = rows[i : i + 10]
-        ids = [str(row["diaObjectId"]) for row in batch]
-        classes = fetch("sherlock/object/", {"objectIds": ",".join(ids), "lite": "true"}, token)
-        for oid, row in zip(ids, batch, strict=True):
-            yield record.from_lasair({**row, "classification": classes[oid]["classifications"][oid][0]}, at, via)
+    for row in rows:
+        yield record.from_lasair(row, at, via)
     return len(rows)
 
 

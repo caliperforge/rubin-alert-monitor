@@ -15,7 +15,6 @@ from alert_monitor.sources import alerce, lasair
 
 ROOT = Path(__file__).parents[1]
 QUERY = json.loads((ROOT / "tests" / "fixtures" / "lasair_query.json").read_text())
-SHERLOCK = json.loads((ROOT / "tests" / "fixtures" / "lasair_sherlock.json").read_text())
 ALERCE = json.loads((ROOT / "tests" / "fixtures" / "alerce_field.json").read_text())
 CONFIG = ingest.load_config()
 FIELD0 = {**CONFIG, "fields": CONFIG["fields"][:1]}
@@ -38,7 +37,7 @@ def clock(monkeypatch):
 def replay(calls):
     def fetch(endpoint, params, token):
         calls.append((endpoint, params))
-        return QUERY if endpoint == "query/" else {i: SHERLOCK[i] for i in params["objectIds"].split(",")}
+        return QUERY
 
     return fetch
 
@@ -57,30 +56,31 @@ def run(tmp_path, fetch, last_run=None, exits=True):
 
 def test_replay_yields_sherlock_classes_in_query_order(token, valid):
     got = list(lasair.records(FIELD0, AT, fetch=replay([])))
-    assert [(r["id"], r["labels"][0]["raw"]) for r in got] == [(i, SHERLOCK[i]["classifications"][i][0]) for i in IDS]
+    assert [(r["id"], r["labels"][0]["raw"]) for r in got] == [(str(row["diaObjectId"]), row["classification"]) for row in QUERY]
     assert len({r["labels"][0]["raw"] for r in got}) >= 2
     for r in got:
         valid(r)
+    with pytest.raises(ValueError, match="^expected a JSON list, got dict$"):
+        list(lasair.records(FIELD0, AT, fetch=lambda *args: {}))
 
 
 @pytest.mark.parametrize(
     ("window", "since"),
     [({}, lasair.mjd(AT) - 7), ({"last_run": None}, lasair.mjd(AT) - 7), ({"last_run": 61340.5}, 61340.5)],
 )
-def test_sherlock_batches_of_ten_in_query_order(token, window, since):
+def test_one_joined_query_per_field(token, window, since):
     calls = []
     list(lasair.records({**CONFIG, "fields": [{"ra": 10.0, "dec": 0.0}], **window}, AT, fetch=replay(calls)))
     conditions = f"decl BETWEEN -1.0 AND 1.0 AND ra BETWEEN 9.0 AND 11.0 AND lastDiaSourceMjdTai > {since}"
-    assert calls[0] == ("query/", {"selected": lasair.SELECTED, "tables": "objects", "conditions": conditions, "limit": 100})
-    assert [p["objectIds"].split(",") for _, p in calls[1:]] == [IDS[:10], IDS[10:20], IDS[20:]]
-    assert {p["lite"] for _, p in calls[1:]} == {"true"}
+    query = {"selected": lasair.SELECTED, "tables": "objects,sherlock_classifications", "conditions": conditions, "limit": 100}
+    assert calls == [("query/", query)]
 
 
 def test_budget_refused_before_any_call(token):
     calls = []
-    assert lasair.budget(CONFIG) == 88
-    with pytest.raises(ValueError, match="budget is 808 calls"):
-        list(lasair.records({**CONFIG, "n": 1000}, AT, fetch=replay(calls)))
+    assert lasair.budget(CONFIG) == 8
+    with pytest.raises(ValueError, match="^budget is 90 calls, refused at 90 or more$"):
+        list(lasair.records({**CONFIG, "fields": CONFIG["fields"][:1] * 90}, AT, fetch=replay(calls)))
     assert calls == []
 
 
@@ -156,21 +156,20 @@ def test_cone_gives_tns_far_records(token, valid):
     r = 2 / 3600
     dra = r / cos(radians(-49.32))
     conditions = f"decl BETWEEN {-49.32 - r} AND {-49.32 + r} AND ra BETWEEN {58.9 - dra} AND {58.9 + dra}"
-    assert calls[0] == ("query/", {"selected": lasair.SELECTED, "tables": "objects", "conditions": conditions, "limit": CONFIG["n"]})
-    assert [p["objectIds"].split(",") for _, p in calls[1:]] == [IDS[:10], IDS[10:20], IDS[20:]]
+    query = {"selected": lasair.SELECTED, "tables": "objects,sherlock_classifications", "conditions": conditions, "limit": CONFIG["n"]}
+    assert calls == [("query/", query)]
     assert [rec["id"] for rec in got] == IDS
     for rec in got:
         assert rec["via"] == "tns"
         valid(rec)
 
 
-@pytest.mark.parametrize(("spent", "sent", "queries", "positions"), [(0, 100, 25, 25), (98, 2, 1, 0)])
-def test_batch_stops_before_the_101st_call_an_hour(token, spent, sent, queries, positions):
+@pytest.mark.parametrize(("spent", "sent"), [(0, 100), (98, 2)])
+def test_batch_stops_before_the_101st_call_an_hour(token, spent, sent):
     calls = []
-    got, reason = lasair.batch([(10.0 + i, 0.0) for i in range(30)], 2, AT, fetch=replay(calls), spent=spent)
-    assert len(calls) == sent
-    assert [e for e, _ in calls].count("query/") == queries
-    assert [r["id"] for r in got] == IDS * positions
+    got, reason = lasair.batch([(10.0 + i, 0.0) for i in range(101)], 2, AT, fetch=replay(calls), spent=spent)
+    assert [e for e, _ in calls] == ["query/"] * sent
+    assert [r["id"] for r in got] == IDS * sent
     assert all(r["via"] == "tns" for r in got)
     assert reason == "100 calls an hour spent"
 
@@ -186,12 +185,12 @@ def test_batch_inside_budget_returns_every_record(token):
     calls = []
     got, reason = lasair.batch([(10.0, 0.0), (11.0, 0.0), (12.0, 0.0)], 2, AT, fetch=replay(calls))
     assert [r["id"] for r in got] == IDS * 3
-    assert len(calls) == 12
+    assert len(calls) == 3
     assert reason is None
 
 
 @pytest.mark.live
-def test_live_query_and_sherlock(valid):
+def test_live_joined_query(valid):
     calls = []
 
     def fetch(endpoint, params, token):
@@ -203,6 +202,6 @@ def test_live_query_and_sherlock(valid):
         got = list(lasair.records({**FIELD0, "n": 10}, yesterday, fetch=fetch))
     except lasair.Skipped as exc:
         pytest.skip(str(exc))
-    assert calls == ["query/", "sherlock/object/"]
+    assert calls == ["query/"]
     for r in got:
         valid(r)
