@@ -6,6 +6,7 @@ from alert_monitor import record
 from alert_monitor.sources import lasair
 
 CAP = 10**9
+BATCH = 50_000
 BANDS = "ugrizy"
 LATEST = """
 FROM `pitt-alert-broker.lsst.{}`
@@ -17,12 +18,15 @@ UPSILON = "SELECT diaObjectId, " + ", ".join(f"{b}_label, {b}_probability" for b
 
 def fetch(sql: str, ids: list[int], since: datetime, client=None) -> list[dict]:
     client = client or bigquery.Client()
-    params = [bigquery.ArrayQueryParameter("ids", "INT64", ids), bigquery.ScalarQueryParameter("since", "TIMESTAMP", since)]
-    dry = client.query(sql, job_config=bigquery.QueryJobConfig(dry_run=True, use_query_cache=False, query_parameters=params))
-    if dry.total_bytes_processed > CAP:  # pyright: ignore[reportOptionalOperand]
-        raise ValueError(f"dry run would scan {dry.total_bytes_processed} bytes, over the cap of {CAP}")
-    job = client.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params))
-    return [dict(row.items()) for row in job.result()]
+    batches = [
+        [bigquery.ArrayQueryParameter("ids", "INT64", ids[i : i + BATCH]), bigquery.ScalarQueryParameter("since", "TIMESTAMP", since)]
+        for i in range(0, len(ids), BATCH)
+    ]
+    dry = [client.query(sql, job_config=bigquery.QueryJobConfig(dry_run=True, use_query_cache=False, query_parameters=p)) for p in batches]
+    total = sum(d.total_bytes_processed for d in dry)  # pyright: ignore[reportCallIssue, reportArgumentType]
+    if total > CAP:
+        raise ValueError(f"dry run would scan {total} bytes, over the cap of {CAP}")
+    return [dict(row.items()) for p in batches for row in client.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=p)).result()]
 
 
 def supernnova(row: dict) -> list[tuple[str, float]]:
