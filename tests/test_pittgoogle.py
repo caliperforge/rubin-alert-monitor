@@ -50,12 +50,12 @@ class Job:
 
 
 class Client:
-    def __init__(self, n, rows=()):
-        self.n, self.rows, self.calls = n, rows, []
+    def __init__(self, n, rows=(), batches=()):
+        self.n, self.rows, self.batches, self.calls = n, rows, list(batches), []
 
     def query(self, sql, job_config):
         self.calls.append((sql, job_config))
-        return Job(self.n, self.rows)
+        return Job(self.n, self.batches.pop(0) if self.batches and not job_config.dry_run else self.rows)
 
 
 def test_records_copy_ours_and_are_valid(valid):
@@ -90,6 +90,38 @@ def test_at_cap_runs_real_query():
     client = Client(pittgoogle.CAP, [bigquery.Row((1001, 0), {"diaObjectId": 0, "predicted_class": 1})])
     assert pittgoogle.fetch(pittgoogle.SUPERNNOVA, IDS, SINCE, client) == [{"diaObjectId": 1001, "predicted_class": 0}]
     assert [(bool(c.dry_run), c.query_parameters) for _, c in client.calls] == [(True, PARAMS), (False, PARAMS)]
+
+
+def test_ids_sent_in_batches_after_every_dry_run():
+    ids = list(range(120_001))
+    client = Client(1)
+    assert pittgoogle.fetch(pittgoogle.SUPERNNOVA, ids, SINCE, client) == []
+    params = [
+        [bigquery.ArrayQueryParameter("ids", "INT64", s), bigquery.ScalarQueryParameter("since", "TIMESTAMP", SINCE)]
+        for s in (ids[0:50_000], ids[50_000:100_000], ids[100_000:120_001])
+    ]
+    assert [(bool(c.dry_run), c.query_parameters) for _, c in client.calls] == [(True, p) for p in params] + [(False, p) for p in params]
+
+
+def test_summed_dry_runs_over_cap_refused_before_any_real_query():
+    client = Client(pittgoogle.CAP // 3 + 1)
+    with pytest.raises(ValueError, match=f"{3 * (pittgoogle.CAP // 3 + 1)} bytes, over the cap of {pittgoogle.CAP}"):
+        pittgoogle.fetch(pittgoogle.SUPERNNOVA, list(range(2 * pittgoogle.BATCH + 1)), SINCE, client)
+    assert [c.dry_run for _, c in client.calls] == [True, True, True]
+
+
+def test_batched_rows_merge_to_single_batch_records(monkeypatch):
+    monkeypatch.setattr(pittgoogle, "BATCH", 2)
+    sn, up = ROWS["supernnova"], ROWS["upsilon"]
+    client = Client(1, batches=[sn[:2], sn[2:], up[:2], up[2:]])
+    got = pittgoogle.records({"ours": OURS}, AT, fetch=lambda sql, ids, since: pittgoogle.fetch(sql, ids, since, client))
+    assert {r["id"]: r for r in got} == run()
+    assert [c.query_parameters[0].values for _, c in client.calls if not c.dry_run] == [[1001, 1002], [1003, 1004]] * 2
+
+
+def test_no_ids_no_query():
+    client = Client(1)
+    assert (pittgoogle.fetch(pittgoogle.SUPERNNOVA, [], SINCE, client), client.calls) == ([], [])
 
 
 @pytest.mark.parametrize(
