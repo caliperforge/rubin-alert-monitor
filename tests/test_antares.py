@@ -47,7 +47,7 @@ def test_mapped_tag_is_label_raw_keeps_tags(tag, label):
 def test_newest_alert_carries_v11_2_fields(valid):
     got = record.from_antares(next(locus for locus in LOCI if locus["locus_id"] == "ANT2026hokgddwwj7ce"), AT)
     assert {k: got[k] for k in record.ANTARES_KEYS.values()} == {
-        "template_instrument": "DECam", "mixed_instruments": False, "template_version": "v1", "reliability": 0.93,
+        "template_instrument": "DECam", "mixed_instruments": False, "template_version": 0, "reliability": 0.93,
     }
     valid(got)
 

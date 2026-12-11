@@ -109,6 +109,16 @@ def test_lasair_budget_and_raising_fetch_stop_only_their_broker(tmp_path):
     assert gzip.decompress((tmp_path / "2026-12-04.jsonl.gz").read_bytes())
 
 
+def test_fink_integer_template_version_is_written(tmp_path):
+    def fink(field, config):
+        return [{**FINK, "r:ra": field["ra"], "r:dec": field["dec"], "r:templateVersion": 0}]
+
+    run(tmp_path, [row("a", 10, "SN Ia")], fink=fink)
+    lines = gzip.decompress((tmp_path / "2026-12-04.jsonl.gz").read_bytes()).decode().splitlines()
+    [got] = [r for r in map(json.loads, lines) if r["source"] == "fink"]
+    assert got["template_version"] == 0
+
+
 def test_pittgoogle_asked_with_found_ids_only_and_keeps_via(tmp_path, monkeypatch):
     seen = []
     real = merge.merge

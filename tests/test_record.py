@@ -41,14 +41,14 @@ def test_from_fink_null_first_detection():
     assert record.from_fink(ROWS[12], AT) == far("fink", "12", "sn", "11", 0.75, 15, LAST, 0.0)
 
 
-V11_2 = {"r:templateInstrument": "DECam", "r:mixedInstruments": False, "r:templateVersion": "v1", "r:reliability": 0.93}
+V11_2 = {"r:templateInstrument": "DECam", "r:mixedInstruments": False, "r:templateVersion": 0, "r:reliability": 0.93}
 
 
 def test_from_fink_carries_v11_2_fields(valid):
     got = record.from_fink({**ROWS[1], **V11_2}, AT)
     assert got == {
         **far("fink", "1", "sn", "11", 0.875),
-        "template_instrument": "DECam", "mixed_instruments": False, "template_version": "v1", "reliability": 0.93,
+        "template_instrument": "DECam", "mixed_instruments": False, "template_version": 0, "reliability": 0.93,
     }
     valid(got)
 
@@ -56,6 +56,15 @@ def test_from_fink_carries_v11_2_fields(valid):
 def test_from_fink_reliability_above_one_is_refused(valid):
     with pytest.raises(ValidationError):
         valid(record.from_fink({**ROWS[1], **V11_2, "r:reliability": 1.5}, AT))
+
+
+def test_from_fink_string_template_version_is_refused(valid):
+    with pytest.raises(ValidationError, match="'v1' is not of type 'integer', 'null'"):
+        valid(record.from_fink({**ROWS[1], **V11_2, "r:templateVersion": "v1"}, AT))
+
+
+def test_from_fink_null_template_version_is_accepted(valid):
+    valid(record.from_fink({**ROWS[1], **V11_2, "r:templateVersion": None}, AT))
 
 
 def test_from_alerce():

@@ -93,7 +93,7 @@
     "via": { "enum": ["field", "tns"], "description": "far: how the record was found: a field pull or a TNS position lookup" },
     "template_instrument": { "type": ["string", "null"], "description": "far: Rubin alert schema v11.2 DiaSource templateInstrument, e.g. DECam or LSSTCam." },
     "mixed_instruments": { "type": ["boolean", "null"], "description": "far: Rubin alert schema v11.2 DiaSource mixedInstruments." },
-    "template_version": { "type": ["string", "null"], "description": "far: Rubin alert schema v11.2 DiaSource templateVersion." },
+    "template_version": { "type": ["integer", "null"], "description": "far: Rubin alert schema v11.2 DiaSource templateVersion." },
     "reliability": { "type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "far: DiaSource reliability score." },
 
     "visibility": {

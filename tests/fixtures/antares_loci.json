@@ -3536,7 +3536,7 @@
         "properties": {
           "lsst_diaSource_templateInstrument": "DECam",
           "lsst_diaSource_mixedInstruments": false,
-          "lsst_diaSource_templateVersion": "v1",
+          "lsst_diaSource_templateVersion": 0,
           "lsst_diaSource_reliability": 0.93
         }
       },
