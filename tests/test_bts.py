@@ -1,8 +1,11 @@
 import io
 import json
+import os
+import shutil
+import subprocess
 from email.message import Message
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import astropy.units as u
 
@@ -20,6 +23,19 @@ def serve(monkeypatch, bts_body):
     monkeypatch.setattr(bts, "urlopen", lambda req, timeout: io.BytesIO({**BODIES, BTS: bts_body}[req.full_url]))
 
 
+def fail_bts(monkeypatch, *errors):
+    calls, left = [], list(errors)
+
+    def urlopen(req, timeout):
+        calls.append(req.full_url)
+        if req.full_url == BTS and left:
+            raise left.pop(0)
+        return io.BytesIO(BODIES[req.full_url])
+
+    monkeypatch.setattr(bts, "urlopen", urlopen)
+    return calls
+
+
 def test_download_writes_both_caches(monkeypatch, tmp_path):
     calls = []
 
@@ -35,17 +51,39 @@ def test_download_writes_both_caches(monkeypatch, tmp_path):
 
 
 def test_http_error_keeps_that_cache(monkeypatch, tmp_path, capsys):
-    def urlopen(req, timeout):
-        if req.full_url == BTS:
-            raise HTTPError(req.full_url, 503, "down", Message(), None)
-        return io.BytesIO(BODIES[req.full_url])
-
-    monkeypatch.setattr(bts, "urlopen", urlopen)
+    calls = fail_bts(monkeypatch, *[HTTPError(BTS, 503, "down", Message(), None)] * 2)
     (tmp_path / "bts.csv").write_bytes(b"kept")
     bts.download(tmp_path)
+    assert calls == [BTS, ZLIONS]
     assert (tmp_path / "bts.csv").read_bytes() == b"kept"
     assert (tmp_path / "zlions.csv").read_bytes() == BODIES[ZLIONS]
     assert capsys.readouterr().err == f"bts: {BTS} HTTP 503\n"
+
+
+def test_timeout_twice_keeps_that_cache_and_names_its_commit_date(monkeypatch, tmp_path, capsys):
+    (tmp_path / "bts.csv").write_bytes(b"kept")
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "bts.csv"], check=True)
+    subprocess.run([*git, "commit", "-qm", "kept"], check=True, env={**os.environ, "GIT_COMMITTER_DATE": "2026-12-10T12:00:00Z"})
+    calls = fail_bts(monkeypatch, URLError("timed out"), URLError("timed out"))
+    bts.download(tmp_path)
+    assert calls == [BTS, BTS, ZLIONS]
+    assert (tmp_path / "bts.csv").read_bytes() == b"kept"
+    assert (tmp_path / "zlions.csv").read_bytes() == BODIES[ZLIONS]
+    assert capsys.readouterr().err == f"bts: {BTS} <urlopen error timed out>; kept bts.csv committed 2026-12-10\n"
+    shutil.rmtree(tmp_path / ".git")
+    fail_bts(monkeypatch, URLError("timed out"), URLError("timed out"))
+    bts.download(tmp_path)
+    assert capsys.readouterr().err == f"bts: {BTS} <urlopen error timed out>; kept bts.csv committed never\n"
+
+
+def test_timeout_then_body_writes_that_cache(monkeypatch, tmp_path, capsys):
+    calls = fail_bts(monkeypatch, TimeoutError())
+    bts.download(tmp_path)
+    assert calls == [BTS, BTS, ZLIONS]
+    assert (tmp_path / "bts.csv").read_bytes() == BODIES[BTS]
+    assert capsys.readouterr().err == ""
 
 
 def test_sexagesimal_and_decimal_positions_parse():
@@ -139,3 +177,8 @@ def test_refusal_recorded_in_existing_day_header(monkeypatch, tmp_path):
     header.write_text(json.dumps(day))
     bts.download(tmp_path / "bts", header)
     assert json.loads(header.read_text()) == {**day, "truth_skipped": {"bts": "HTTP 503"}}
+
+    fail_bts(monkeypatch, URLError("timed out"), URLError("timed out"))
+    header.write_text(json.dumps(day))
+    bts.download(tmp_path / "bts", header)
+    assert json.loads(header.read_text()) == {**day, "truth_skipped": {"bts": "unreachable"}}

@@ -1,13 +1,33 @@
 import gzip
 import json
+import subprocess
 from datetime import date
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 URL = "https://api.lsst.fink-portal.org/api/v1/conesearch"
 TIMEOUT = 90
 FIELDS_PATH = Path(__file__).with_name("fields.json")
 MAX_BYTES = 50_000_000
+
+
+def read_twice(urlopen, req: Request) -> bytes:
+    try:
+        with urlopen(req, timeout=TIMEOUT) as resp:
+            return resp.read()
+    except HTTPError:
+        raise
+    except OSError:
+        with urlopen(req, timeout=TIMEOUT) as resp:
+            return resp.read()
+
+
+def committed(path: Path) -> str:
+    log = subprocess.run(
+        ["git", "-C", str(path.parent), "log", "-1", "--format=%cs", "--", path.name], capture_output=True, text=True, check=False
+    )
+    return log.stdout.strip() or "never"
 
 
 def load_config(path: Path = FIELDS_PATH) -> dict:

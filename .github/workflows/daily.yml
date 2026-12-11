@@ -14,12 +14,17 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - uses: astral-sh/setup-uv@v6
       - run: uv run python -m alert_monitor.ingest
       - name: gcp key
+        id: gcp_key
         run: printf '%s' "$GCP_RUBIN_KEY" > "$RUNNER_TEMP/gcp-rubin-key.json"
         env:
           GCP_RUBIN_KEY: ${{ secrets.GCP_RUBIN_KEY }}
+        continue-on-error: true
       - id: ingest_all
         run: uv run python -m alert_monitor.ingest_all
         env:
@@ -27,7 +32,9 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-rubin-key.json
           GOOGLE_CLOUD_PROJECT: caliperforge-rubin
         continue-on-error: true
-      - run: uv run python -m alert_monitor.tns
+      - id: tns
+        run: uv run python -m alert_monitor.tns
+        continue-on-error: true
       - id: truthfirst
         run: uv run python -m alert_monitor.truthfirst
         env:
@@ -35,8 +42,12 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-rubin-key.json
           GOOGLE_CLOUD_PROJECT: caliperforge-rubin
         continue-on-error: true
-      - run: uv run python -m alert_monitor.bts
-      - run: uv run python -m alert_monitor.truth
+      - id: bts
+        run: uv run python -m alert_monitor.bts
+        continue-on-error: true
+      - id: truth
+        run: uv run python -m alert_monitor.truth
+        continue-on-error: true
       - id: completeness
         run: uv run python -m alert_monitor.completeness
         env:
@@ -73,8 +84,12 @@ jobs:
         if: always()
         env:
           OUTCOMES: >-
+            gcp_key=${{ steps.gcp_key.outcome }}
             ingest_all=${{ steps.ingest_all.outcome }}
+            tns=${{ steps.tns.outcome }}
             truthfirst=${{ steps.truthfirst.outcome }}
+            bts=${{ steps.bts.outcome }}
+            truth=${{ steps.truth.outcome }}
             completeness=${{ steps.completeness.outcome }}
             scores=${{ steps.scores.outcome }}
             labels=${{ steps.labels.outcome }}

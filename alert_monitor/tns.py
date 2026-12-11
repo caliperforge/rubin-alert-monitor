@@ -18,10 +18,12 @@ COLUMNS = ["name", "ra", "dec", "type", "redshift", "discoverydate", "lastmodifi
 def fetch(name: str, columns: list[str] = COLUMNS) -> list[dict] | None:
     req = Request(URL + name, headers={"User-Agent": MARKER})
     try:
-        with urlopen(req, timeout=ingest.TIMEOUT) as resp:
-            body = resp.read()
+        body = ingest.read_twice(urlopen, req)
     except HTTPError as exc:
         print(f"tns: {req.full_url} HTTP {exc.code}", file=sys.stderr)
+        return None
+    except OSError as exc:
+        print(f"tns: {req.full_url} {exc}", file=sys.stderr)
         return None
     with zipfile.ZipFile(io.BytesIO(body)) as zf:
         text = zf.read(zf.namelist()[0]).decode()

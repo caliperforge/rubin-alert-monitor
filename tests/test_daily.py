@@ -44,9 +44,13 @@ def test_truthfirst_follows_tns_and_fails_the_run_after_commit():
 
 def test_every_step_after_the_pulls_continues_and_the_commit_always_runs():
     commit = next(s for s in STEPS if "git push" in s.get("run", ""))
-    derived = STEPS[STEPS.index(NAMED["completeness"]) + 1 : STEPS.index(commit)]
-    assert [s["id"] for s in derived] == ["scores", "labels", "views", "points", "hosts", "picks"]
+    ingest = next(s for s in STEPS if s.get("run") == "uv run python -m alert_monitor.ingest")
+    derived = STEPS[STEPS.index(ingest) + 1 : STEPS.index(commit)]
+    assert [s["id"] for s in derived] == [
+        "gcp_key", "ingest_all", "tns", "truthfirst", "bts", "truth", "completeness", "scores", "labels", "views", "points", "hosts", "picks"
+    ]
     assert all(s["continue-on-error"] is True for s in derived)
+    assert "continue-on-error" not in ingest
     assert commit["if"] == "always()"
 
 
@@ -95,3 +99,7 @@ def test_picks_runs_after_hosts_before_commit_and_is_committed():
     assert runs[hosts + 1] == "uv run python -m alert_monitor.picks"
     assert hosts + 2 == commit
     assert " data/picks" in runs[commit]
+
+
+def test_checkout_holds_every_commit_so_bts_names_the_kept_file_date():
+    assert STEPS[0] == {"uses": "actions/checkout@v4", "with": {"fetch-depth": 0, "filter": "blob:none"}}

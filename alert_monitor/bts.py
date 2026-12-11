@@ -29,11 +29,14 @@ def download(out: Path = OUT, header: Path | None = None) -> None:
     skipped = {}
     for source, url in URLS.items():
         try:
-            with urlopen(Request(url), timeout=ingest.TIMEOUT) as resp:
-                body = resp.read()
+            body = ingest.read_twice(urlopen, Request(url))
         except HTTPError as exc:
             print(f"bts: {url} HTTP {exc.code}", file=sys.stderr)
             skipped[source] = f"HTTP {exc.code}"
+            continue
+        except OSError as exc:
+            skipped[source] = "unreachable"
+            print(f"bts: {url} {exc}; kept {source}.csv committed {ingest.committed(out / f'{source}.csv')}", file=sys.stderr)
             continue
         if missing := _missing(source, next(csv.reader(body.decode(errors="replace").splitlines()[:1]), [])):
             skipped[source] = f"header missing {', '.join(missing)}"

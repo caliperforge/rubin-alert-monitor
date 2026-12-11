@@ -3,7 +3,7 @@ import zipfile
 from datetime import date
 from email.message import Message
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -74,3 +74,19 @@ def test_http_error_keeps_file(monkeypatch, tmp_path, capsys, code):
     tns.update(out, day=date(2026, 12, 2))
     assert out.read_bytes() == SEED
     assert capsys.readouterr().err == f"tns: {URL}tns_public_objects_20261202.csv.zip HTTP {code}\n"
+
+
+def test_timeout_twice_keeps_file(monkeypatch, tmp_path, capsys):
+    calls = []
+
+    def urlopen(req, timeout):
+        calls.append(req.full_url)
+        raise URLError("timed out")
+
+    monkeypatch.setattr(tns, "urlopen", urlopen)
+    out = tmp_path / "objects.csv"
+    out.write_bytes(SEED)
+    tns.update(out, day=date(2026, 12, 2))
+    assert out.read_bytes() == SEED
+    assert len(calls) == 2
+    assert capsys.readouterr().err == f"tns: {URL}tns_public_objects_20261202.csv.zip <urlopen error timed out>\n"
