@@ -132,6 +132,15 @@ def test_template_instrument_and_reliability_gathered_across_brokers(tmp_path):
     assert (r["alert"], r["template_instrument"], r["reliability"], r["errors"]) == ("yes", "DECam|LSSTCam", "0.91", "")
 
 
+def test_limit_asks_and_writes_one_kept_row(tmp_path):
+    asked = []
+    sources = {b: (answering(asked=asked), None) for b in BROKERS}
+    completeness.run([row("a", 320.0, 15.0), row("b", 321.0, 15.0)], AT, tmp_path, sources, {**CONFIG, "limit": 1})
+    with (tmp_path / "completeness.csv").open(newline="") as f:
+        assert [r["name"] for r in csv.DictReader(f)] == ["a"]
+    assert asked == [(320.0, 15.0)] * len(BROKERS)
+
+
 def test_each_broker_asked_once_per_object_at_radius_in_one_call(tmp_path, monkeypatch):
     asked = {b: [] for b in BROKERS}
     calls = []

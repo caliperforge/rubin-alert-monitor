@@ -57,9 +57,9 @@ def pitt(calls):
     return fetch
 
 
-def run(out, rows, at=AT, pitt_calls=None, **fetches):
+def run(out, rows, at=AT, pitt_calls=None, limit=None, **fetches):
     asked = {b: [] for b in BROKERS}
-    truthfirst.run(rows, at, out, sources(asked, **fetches), pitt([] if pitt_calls is None else pitt_calls))
+    truthfirst.run(rows, at, out, sources(asked, **fetches), pitt([] if pitt_calls is None else pitt_calls), limit)
     return json.loads((out / f"{at[:10]}.header.json").read_text()), asked
 
 
@@ -94,6 +94,15 @@ def test_unclassified_batch_resumes_newest_first_at_previous_next(tmp_path, monk
     assert (header["brokers"]["fink"]["next"], header["brokers"]["fink"]["cycle_days"]) == (after, cycle)
     assert {b: header["brokers"][b]["next"] for b in ["alerce", "antares", "lasair"]} == dict.fromkeys(["alerce", "antares", "lasair"], "u2")
     assert header["brokers"]["lasair"]["asked"] == 3
+
+
+def test_limit_asks_one_classified_and_one_unclassified_and_next_moves_by_one(tmp_path):
+    rows = [row("c0", 9, "SN Ia"), row("c1", 10, "SN Ia")]
+    rows += [row(f"u{k}", 20 + k, discovered=f"2026-11-{30 - k} 00:00:00.000") for k in range(3)]
+    header, asked = run(tmp_path, rows, limit=1)
+    assert [ra for ra, _ in asked["fink"]] == [ra for ra, _ in asked["alerce"]] == [9.0, 20.0]
+    assert (len(asked["antares"]), asked["lasair"]) == (2, ["query/"] * 2)
+    assert {b: header["brokers"][b]["next"] for b in BROKERS} == dict.fromkeys(BROKERS, "u1")
 
 
 def test_lasair_budget_and_raising_fetch_stop_only_their_broker(tmp_path):

@@ -32,7 +32,8 @@ def fetch_field(field: dict, config: dict) -> list[dict]:
     client, rows, backfill = Alerce(), [], config.get("backfill")
     window = {"lastmjd": config["lastmjd"]} if "lastmjd" in config else {}
     deadline = config.get("deadline", math.inf)
-    for page in takewhile(lambda _: monotonic() < deadline, count(1) if backfill else range(1, (CEILING if window else PAGES) + 1)):
+    pages = range(1, 2) if "limit" in config else count(1) if backfill else range(1, (CEILING if window else PAGES) + 1)
+    for page in takewhile(lambda _: monotonic() < deadline, pages):
         got = _timed(
             client.query_objects,
             survey="lsst",

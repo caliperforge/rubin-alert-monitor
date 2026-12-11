@@ -50,6 +50,21 @@ def test_fields_are_eight_unique_in_range():
             check_fields([*FIELDS[:7], {**FIELDS[7], **bad}])
 
 
+def test_limit_env_sets_n_and_limit_and_its_absence_changes_nothing(monkeypatch):
+    monkeypatch.delenv("ALERT_MONITOR_LIMIT", raising=False)
+    fields = json.loads(ingest.FIELDS_PATH.read_text())
+    assert ingest.load_config() == fields
+    monkeypatch.setenv("ALERT_MONITOR_LIMIT", "5")
+    assert ingest.load_config() == {**fields, "n": 5, "limit": 5}
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc"])
+def test_limit_env_refuses_non_positive_integer(monkeypatch, value):
+    monkeypatch.setenv("ALERT_MONITOR_LIMIT", value)
+    with pytest.raises(ValueError, match="ALERT_MONITOR_LIMIT"):
+        ingest.load_config()
+
+
 def test_header_counts():
     snap = ingest.snapshot(DAY, CONFIG, fetch=replay)
     assert snap["header"] == {

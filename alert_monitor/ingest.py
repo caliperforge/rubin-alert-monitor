@@ -1,5 +1,6 @@
 import gzip
 import json
+import os
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -31,7 +32,12 @@ def committed(path: Path) -> str:
 
 
 def load_config(path: Path = FIELDS_PATH) -> dict:
-    return json.loads(path.read_text())
+    config = json.loads(path.read_text())
+    if (raw := os.environ.get("ALERT_MONITOR_LIMIT")) is None:
+        return config
+    if not raw.isdecimal() or int(raw) < 1:
+        raise ValueError(f"ALERT_MONITOR_LIMIT must be a positive integer, got {raw!r}")
+    return {**config, "n": int(raw), "limit": int(raw)}
 
 
 def fetch_field(field: dict, config: dict) -> list[dict]:

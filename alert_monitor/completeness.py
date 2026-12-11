@@ -98,6 +98,7 @@ def run(rows: list[dict], at: str, out: Path = OUT, sources=truthfirst.SOURCES, 
         ra, dec = float(r["ra"]), float(r["dec"])
         if where := area(ra, dec, config):
             kept.append({**r, "ra": ra, "dec": dec, "area": where})
+    kept = kept[: config.get("limit")]
     found, errors = _ask(kept, at, sources)
     results = [_result(r, found[r["ra"], r["dec"]], errors[r["ra"], r["dec"]]) for r in kept]
     out.mkdir(parents=True, exist_ok=True)

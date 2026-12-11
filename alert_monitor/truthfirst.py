@@ -66,7 +66,7 @@ def _pitt(got: list[dict], at: str, pitt) -> tuple[list[dict], dict]:
     return picked, {"asked": len(ids), "found": len({r["id"] for r in picked}), "calls": counted.calls, "stop": stop}
 
 
-def run(rows: list[dict], at: str, out_dir: Path = OUT, sources=SOURCES, pitt=pittgoogle.fetch) -> None:
+def run(rows: list[dict], at: str, out_dir: Path = OUT, sources=SOURCES, pitt=pittgoogle.fetch, limit: int | None = None) -> None:
     rubin = [
         {**r, "ra": float(r["ra"]), "dec": float(r["dec"])}
         for r in rows
@@ -77,12 +77,12 @@ def run(rows: list[dict], at: str, out_dir: Path = OUT, sources=SOURCES, pitt=pi
     names = [r["name"] for r in unclassified]
     previous = sorted(p for p in out_dir.glob("*.header.json") if p.name[:10] < at[:10])
     last = json.loads(previous[-1].read_text())["brokers"] if previous else {}
-    got, brokers = [], {}
+    got, brokers, sample = [], {}, classified[:limit]
     for broker, (look, fetch) in sources.items():
         name = last.get(broker, {}).get("next")
         start = names.index(name) if name in names else 0
-        found, brokers[broker] = _ask(look, fetch, classified + unclassified[start : start + UNCLASSIFIED], at)
-        done = max(brokers[broker]["asked"] - len(classified), 0)
+        found, brokers[broker] = _ask(look, fetch, sample + unclassified[start : start + (limit or UNCLASSIFIED)], at)
+        done = max(brokers[broker]["asked"] - len(sample), 0)
         brokers[broker]["next"] = names[start + done] if start + done < len(names) else None
         brokers[broker]["cycle_days"] = ceil(len(names) / done) if done else None
         got += found
@@ -101,7 +101,7 @@ def run(rows: list[dict], at: str, out_dir: Path = OUT, sources=SOURCES, pitt=pi
 def main() -> None:
     if (rows := tns.fetch("tns_public_objects.csv.zip")) is None:
         return
-    run(rows, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    run(rows, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), limit=ingest.load_config().get("limit"))
 
 
 if __name__ == "__main__":

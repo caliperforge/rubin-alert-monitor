@@ -1,0 +1,100 @@
+name: smoke
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ALERT_MONITOR_LIMIT: "5"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run python -m alert_monitor.ingest
+      - name: gcp key
+        id: gcp_key
+        run: printf '%s' "$GCP_RUBIN_KEY" > "$RUNNER_TEMP/gcp-rubin-key.json"
+        env:
+          GCP_RUBIN_KEY: ${{ secrets.GCP_RUBIN_KEY }}
+        continue-on-error: true
+      - id: ingest_all
+        run: uv run python -m alert_monitor.ingest_all
+        env:
+          LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-rubin-key.json
+          GOOGLE_CLOUD_PROJECT: caliperforge-rubin
+        continue-on-error: true
+      - id: tns
+        run: uv run python -m alert_monitor.tns
+        continue-on-error: true
+      - id: truthfirst
+        run: uv run python -m alert_monitor.truthfirst
+        env:
+          LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-rubin-key.json
+          GOOGLE_CLOUD_PROJECT: caliperforge-rubin
+        continue-on-error: true
+      - id: bts
+        run: uv run python -m alert_monitor.bts
+        continue-on-error: true
+      - id: truth
+        run: uv run python -m alert_monitor.truth
+        continue-on-error: true
+      - id: completeness
+        run: uv run python -m alert_monitor.completeness
+        env:
+          LASAIR_LSST_TOKEN: ${{ secrets.LASAIR_LSST_TOKEN }}
+        continue-on-error: true
+      - id: scores
+        run: uv run python -m alert_monitor.scores
+        continue-on-error: true
+      - id: labels
+        run: uv run python -m alert_monitor.checks.labels
+        continue-on-error: true
+      - id: views
+        run: uv run python -m alert_monitor.views
+        continue-on-error: true
+      - id: points
+        run: uv run python -m alert_monitor.points
+        continue-on-error: true
+      - id: hosts
+        run: uv run python -m alert_monitor.hosts --fields-cache ${{ runner.temp }}/hosts --cache-release hosts-cache-v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+      - id: picks
+        run: uv run python -m alert_monitor.picks
+        continue-on-error: true
+      - name: failed steps
+        if: always()
+        env:
+          OUTCOMES: >-
+            gcp_key=${{ steps.gcp_key.outcome }}
+            ingest_all=${{ steps.ingest_all.outcome }}
+            tns=${{ steps.tns.outcome }}
+            truthfirst=${{ steps.truthfirst.outcome }}
+            bts=${{ steps.bts.outcome }}
+            truth=${{ steps.truth.outcome }}
+            completeness=${{ steps.completeness.outcome }}
+            scores=${{ steps.scores.outcome }}
+            labels=${{ steps.labels.outcome }}
+            views=${{ steps.views.outcome }}
+            points=${{ steps.points.outcome }}
+            hosts=${{ steps.hosts.outcome }}
+            picks=${{ steps.picks.outcome }}
+        run: |
+          failed=$(printf '%s\n' $OUTCOMES | sed -n 's/=failure$//p' | xargs)
+          [ -z "$failed" ] || { echo "failed: $failed"; exit 1; }
+      - name: remove gcp key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gcp-rubin-key.json"

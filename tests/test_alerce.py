@@ -259,6 +259,25 @@ def test_fetch_stops_at_page_cap(monkeypatch):
     assert len(got) == 50 * CONFIG["n"]
 
 
+@pytest.mark.parametrize("extra", [{}, {"lastmjd": [61350.0, 61400.0]}, {"backfill": True}])
+def test_limit_fetches_one_full_page(monkeypatch, extra):
+    pages, looked_up = [], []
+
+    class Client:
+        def query_objects(self, **kwargs):
+            pages.append(kwargs["page"])
+            return [{"oid": i, "lastmjd": 61400.0} for i in range(kwargs["page_size"])]
+
+        def query_detections(self, oid, **kwargs):
+            looked_up.append(oid)
+            return []
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    got = alerce.fetch_field(CONFIG["fields"][0], {**CONFIG, "n": 5, "limit": 5, **extra})
+    assert (pages, looked_up) == ([1], list(range(5)))
+    assert len(got) == 5
+
+
 def test_backfill_pages_past_cap_until_short_page(monkeypatch):
     pages = []
 
