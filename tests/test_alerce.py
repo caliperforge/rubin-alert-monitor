@@ -223,6 +223,28 @@ def test_fetch_stops_on_short_page(monkeypatch, short, window):
     assert [row["page"] for row in got] == [1] * CONFIG["n"] + [2] * CONFIG["n"] + [3] * short
 
 
+@pytest.mark.parametrize(
+    ("extra", "fetched", "looked"),
+    [({}, 9, [0, 1]), ({"lastmjd": [61350.0, 61400.0]}, 6, [0, 1, 2, 3]), ({"backfill": True}, 9, list(range(9)))],
+)
+def test_fetch_looks_up_detections_only_for_new_rows(monkeypatch, extra, fetched, looked):
+    looked_up = []
+
+    class Client:
+        def query_objects(self, **kwargs):
+            first = (kwargs["page"] - 1) * 2
+            return [{"oid": i, "lastmjd": 61354.0 - i} for i in range(first, first + (2 if kwargs["page"] < 5 else 1))]
+
+        def query_detections(self, oid, **kwargs):
+            looked_up.append(oid)
+            return [{"mjd": 61400.0}]
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    got = alerce.fetch_field(CONFIG["fields"][0], {**CONFIG, "n": 2, **extra})
+    assert looked_up == looked
+    assert [(row["oid"], row["newest"]) for row in got] == [(i, {"mjd": 61400.0} if i in looked else None) for i in range(fetched)]
+
+
 def test_fetch_stops_at_page_cap(monkeypatch):
     pages = []
 

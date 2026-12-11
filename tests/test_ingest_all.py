@@ -1,5 +1,6 @@
 import gzip
 import json
+import threading
 from collections import Counter
 from contextlib import nullcontext
 from datetime import date, datetime
@@ -40,6 +41,14 @@ def timeout(field, config):
 
 def unauthorized(field, config):
     raise HTTPError("https://example.invalid", 401, "Unauthorized", None, None)  # pyright: ignore[reportArgumentType]
+
+
+class APIError(Exception):
+    pass
+
+
+def bad_gateway(field, config):
+    raise APIError({"Error code": 502, "Message": "Unknown API error.", "Data": "Unknown API error."})
 
 
 def days_behind(newest):
@@ -339,7 +348,10 @@ def test_behind_over_three_days_named_in_summary(tmp_path, capsys, ago, days, pa
     assert capsys.readouterr().out == f"2026-11-07: alerce {entry['new_ids']} new{part}\n"
 
 
-@pytest.mark.parametrize(("alerce_fetch", "why"), [(unauthorized, "401"), (timeout, "TimeoutError")])
+@pytest.mark.parametrize(
+    ("alerce_fetch", "why"),
+    [(unauthorized, "401"), (timeout, "TimeoutError"), (bad_gateway, "APIError 502: Unknown API error.")],
+)
 def test_errors_without_rows_named_failing(tmp_path, capsys, alerce_fetch, why):
     calls = []
 
@@ -357,6 +369,25 @@ def test_errors_without_rows_named_failing(tmp_path, capsys, alerce_fetch, why):
     assert capsys.readouterr().out == (
         f"2026-11-07: fink {f['new_ids']} new, alerce 0 new; behind: fink {f['behind_days']} d; failing: alerce ({why})\n"
     )
+
+
+def test_hanging_alerce_call_times_out_named_failing(tmp_path, capsys, monkeypatch):
+    release = threading.Event()
+
+    class Client:
+        def query_objects(self, **kwargs):
+            release.wait()
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    monkeypatch.setattr(alerce, "TIMEOUT", 0.05)
+    out = tmp_path / "objects"
+    with pytest.raises(SystemExit, match="^1$"):
+        ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce.fetch_field))
+    brokers = header(out)["brokers"]
+    assert brokers["alerce"]["errors"][0].startswith("TimeoutError")
+    assert brokers["fink"]["rows"]
+    assert capsys.readouterr().out.endswith("failing: alerce (TimeoutError)\n")
+    release.set()
 
 
 @pytest.mark.parametrize(

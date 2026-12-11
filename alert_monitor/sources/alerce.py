@@ -1,4 +1,6 @@
 import math
+import threading
+from concurrent.futures import Future
 from itertools import count, takewhile
 from time import monotonic
 from typing import cast
@@ -10,6 +12,20 @@ from alert_monitor import ingest, record
 
 PAGES = 50
 CEILING = 400
+TIMEOUT = 60
+
+
+def _timed(call, *args, **kwargs):
+    done = Future()
+
+    def run():
+        try:
+            done.set_result(call(*args, **kwargs))
+        except Exception as exc:  # noqa: BLE001
+            done.set_exception(exc)
+
+    threading.Thread(target=run, daemon=True).start()
+    return done.result(timeout=TIMEOUT)
 
 
 def fetch_field(field: dict, config: dict) -> list[dict]:
@@ -17,7 +33,8 @@ def fetch_field(field: dict, config: dict) -> list[dict]:
     window = {"lastmjd": config["lastmjd"]} if "lastmjd" in config else {}
     deadline = config.get("deadline", math.inf)
     for page in takewhile(lambda _: monotonic() < deadline, count(1) if backfill else range(1, (CEILING if window else PAGES) + 1)):
-        got = client.query_objects(
+        got = _timed(
+            client.query_objects,
             survey="lsst",
             format="json",
             ra=field["ra"],
@@ -34,8 +51,12 @@ def fetch_field(field: dict, config: dict) -> list[dict]:
         rows += got
         if len(got) < config["n"] or (window and not backfill and got[-1]["lastmjd"] <= window["lastmjd"][0]):
             break
+    lookups = len(rows) if backfill else sum(row["lastmjd"] > window["lastmjd"][0] for row in rows) if window else config["n"]
     timely = takewhile(lambda _: monotonic() < deadline, rows)
-    detections = (cast("list[dict]", client.query_detections(row["oid"], format="json", survey="lsst")) for row in timely)
+    detections = (
+        cast("list[dict]", _timed(client.query_detections, row["oid"], format="json", survey="lsst")) if i < lookups else []
+        for i, row in enumerate(timely)
+    )
     return [{**row, "newest": max(d, key=lambda x: x["mjd"], default=None)} for row, d in zip(rows, detections, strict=False)]
 
 

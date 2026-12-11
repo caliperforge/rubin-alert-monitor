@@ -105,6 +105,9 @@ def _status(entry: dict, brokers: dict) -> str:
 
 
 def _why(error: str) -> str:
+    api = re.match(r"^(\w+): \{'Error code': (\d+), 'Message': '([^']*)'", error)
+    if api:
+        return f"{api[1]} {api[2]}: {api[3]}"
     status = re.search(r"HTTP Error (\d+)", error)
     return status[1] if status else error.split(":")[0]
 
