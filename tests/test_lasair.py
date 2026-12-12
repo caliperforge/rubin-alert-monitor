@@ -42,7 +42,7 @@ def replay(calls):
     return fetch
 
 
-def run(tmp_path, fetch, last_run=None, exits=True):
+def run(tmp_path, fetch, last_run=None, exits=True, config=FIELD0):
     out = tmp_path / "objects"
     if last_run is not None:
         out.mkdir()
@@ -50,7 +50,7 @@ def run(tmp_path, fetch, last_run=None, exits=True):
         (out / "2026-11-06.jsonl.gz").write_bytes(gzip.compress(b""))
     sources = {"alerce": (alerce.records, lambda field, config: ALERCE), "lasair": (lasair.records, fetch)}
     with pytest.raises(SystemExit, match="^1$") if exits else nullcontext():
-        ingest_all.run(FIELD0, AT, out, sources)
+        ingest_all.run(config, AT, out, sources)
     return json.loads((out / "2026-11-07.header.json").read_text())["brokers"]
 
 
@@ -140,8 +140,30 @@ def test_zero_rows_recorded_as_error(tmp_path, token):
     full = run(tmp_path / "full", replay([]), exits=False)
     assert full["lasair"]["rows"] > 0
     assert "empty" not in full["lasair"]
-    assert full["lasair"]["last_run"] == lasair.mjd(AT)
+    assert full["lasair"]["last_run"] == max(row["lastDiaSourceMjdTai"] for row in QUERY)
     assert not {"last_run", "empty"} & full["alerce"].keys()
+
+
+def test_last_run_is_newest_row_across_fields(tmp_path, token):
+    later = [{**row, "lastDiaSourceMjdTai": row["lastDiaSourceMjdTai"] + 0.01} for row in QUERY]
+    pages = iter([later, QUERY])
+    two = {**CONFIG, "fields": CONFIG["fields"][:2]}
+    entry = run(tmp_path, lambda *args: next(pages), 61340.5, exits=False, config=two)["lasair"]
+    assert entry["last_run"] == max(row["lastDiaSourceMjdTai"] for row in later)
+
+
+def test_partial_pull_keeps_last_run(tmp_path, token):
+    calls = []
+
+    def fetch(*args):
+        calls.append(args)
+        if len(calls) > 1:
+            raise URLError("refused")
+        return QUERY
+
+    two = {**CONFIG, "fields": CONFIG["fields"][:2]}
+    entry = run(tmp_path, fetch, 61340.5, config=two)["lasair"]
+    assert (len(calls), entry["last_run"]) == (2, 61340.5)
 
 
 def test_window_starts_at_stored_last_run(tmp_path, token):

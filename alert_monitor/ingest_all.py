@@ -49,7 +49,7 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
         except Exception as exc:
             errors.append(exc)
             raise
-        if broker == "alerce":
+        if broker in ("alerce", "lasair"):
             results.append(result)
         if monotonic() >= deadline:
             stopped = True
@@ -76,7 +76,7 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
         "minutes": minutes,
         "unmapped": labels.unmapped(got).get(broker, {}),
         **(alerce.paging(results, config, bool(errors or stopped)) if broker == "alerce" else {}),
-        **(lasair.watermark(len(got), config, bool(errors or skipped or stopped), at) if broker == "lasair" else {}),
+        **(lasair.watermark(len(got), results, config, bool(errors or skipped or stopped)) if broker == "lasair" else {}),
         **skipped,
     }
     print(f"{broker} end: {calls} calls, {len(got)} rows, {minutes} min", file=sys.stderr)

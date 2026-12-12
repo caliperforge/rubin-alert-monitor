@@ -42,9 +42,11 @@ def mjd(at: str) -> float:
     return Time(at[:19], format="isot", scale="utc").tai.mjd  # pyright: ignore[reportAttributeAccessIssue]
 
 
-def watermark(rows: int, config: dict, failed: bool, at: str) -> dict:
+def watermark(rows: int, results: list[list[dict]], config: dict, failed: bool) -> dict:
     return {
-        "last_run": config.get("last_run") if failed else mjd(at),
+        "last_run": config.get("last_run")
+        if failed
+        else max((r["lastDiaSourceMjdTai"] for page in results for r in page), default=config.get("last_run")),
         **({"empty": "error"} if rows == 0 else {}),
     }
 
