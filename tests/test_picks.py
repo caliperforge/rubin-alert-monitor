@@ -13,7 +13,7 @@ AT = "2026-12-07T11:00:00Z"
 
 @pytest.fixture(autouse=True)
 def offline():
-    with iers.conf.set_temp("auto_download", False):
+    with iers.conf.set_temp("auto_download", False), iers.conf.set_temp("auto_max_age", None):
         yield
 
 
