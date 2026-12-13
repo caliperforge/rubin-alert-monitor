@@ -1,5 +1,5 @@
 import json
-from math import log10
+from math import isnan, log10
 
 from astropy.time import Time
 
@@ -50,6 +50,14 @@ def _far(
     }
 
 
+def _carried(src: dict, keys: dict[str, str]) -> dict:
+    return {
+        ours: None if (v := src[theirs]) in ("nan", "NaN") or (isinstance(v, float) and isnan(v)) else v
+        for theirs, ours in keys.items()
+        if theirs in src
+    }
+
+
 def from_fink(row: dict, at: str, via: str | None = None) -> dict:
     raw = str(row["f:main_label_classifier"])
     label = TABLE["fink"]["is_sso"] if row["f:is_sso"] else normalise("fink", raw)
@@ -61,7 +69,7 @@ def from_fink(row: dict, at: str, via: str | None = None) -> dict:
             {"label": label, "raw": raw, "score": row["f:clf_cats_score"], "at": at}, via,
             latest("fink", row["r:psfFlux"], row["r:band"], last) if "r:psfFlux" in row else None,
         ),
-        **{ours: row[theirs] for theirs, ours in FINK_KEYS.items() if theirs in row},
+        **_carried(row, FINK_KEYS),
     }
 
 
@@ -94,7 +102,7 @@ def from_antares(locus: dict, at: str, via: str | None = None) -> dict:
             p["newest_alert_observation_time"], p["num_alerts"], {"label": label, "raw": raw, "score": None, "at": at}, via,
             {"mag": p["newest_alert_magnitude"], "band": None, "mjd": p["newest_alert_observation_time"], "flux_njy": None, "broker": "antares"},
         ),
-        **{ours: newest[theirs] for theirs, ours in ANTARES_KEYS.items() if theirs in newest},
+        **_carried(newest, ANTARES_KEYS),
     }
 
 
