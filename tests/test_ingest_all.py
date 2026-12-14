@@ -170,7 +170,8 @@ def test_pittgoogle_over_cap_recorded_others_write(tmp_path):
     assert (entry["errors"], entry["status"]) == (["ValueError: dry run would scan 2000000000 bytes, over the cap of 1000000000"], "error")
 
 
-def test_all_brokers_failing_raises_and_writes_nothing(tmp_path):
+def test_all_brokers_failing_raises_and_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALERT_MONITOR_SMOKE", "1")
     with pytest.raises(RuntimeError, match=r"'fink': \['TimeoutError: timed out'.*'alerce': \['TimeoutError: timed out'\]"):
         ingest_all.run(CONFIG, AT, tmp_path / "objects", sources(timeout, timeout))
     assert not (tmp_path / "objects").exists()
@@ -369,6 +370,22 @@ def test_errors_without_rows_named_failing(tmp_path, capsys, alerce_fetch, why):
     assert capsys.readouterr().out == (
         f"2026-11-07: fink {f['new_ids']} new, alerce 0 new; behind: fink {f['behind_days']} d; failing: alerce ({why})\n"
     )
+
+
+@pytest.mark.parametrize("smoke", ["1", None])
+def test_broker_failure_fails_the_run_only_outside_smoke(tmp_path, capsys, monkeypatch, smoke):
+    def no_rows(field, config):
+        raise lasair.NoRows("every field query returned no rows")
+
+    if smoke:
+        monkeypatch.setenv("ALERT_MONITOR_SMOKE", smoke)
+    else:
+        monkeypatch.delenv("ALERT_MONITOR_SMOKE", raising=False)
+    out = tmp_path / "objects"
+    with nullcontext() if smoke else pytest.raises(SystemExit, match="^1$"):
+        assert ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=no_rows)) == out / "2026-11-07.jsonl.gz"
+    assert header(out)["brokers"]["alerce"]["status"] == "error"
+    assert capsys.readouterr().out.endswith("failing: alerce (NoRows)\n")
 
 
 def test_hanging_alerce_call_times_out_named_failing(tmp_path, capsys, monkeypatch):

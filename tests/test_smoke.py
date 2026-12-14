@@ -21,7 +21,8 @@ def test_steps_are_daily_without_the_commit():
 def test_runs_on_push_to_main_and_dispatch_capped_and_read_only():
     assert SMOKE[True] == {"push": {"branches": ["main"]}, "workflow_dispatch": None}
     assert SMOKE["permissions"] == {"contents": "read"}
-    assert (JOB["timeout-minutes"], JOB["env"]) == (15, {"ALERT_MONITOR_LIMIT": "5"})
+    assert (JOB["timeout-minutes"], JOB["env"]) == (15, {"ALERT_MONITOR_LIMIT": "5", "ALERT_MONITOR_SMOKE": "1"})
+    assert "env" not in yaml.safe_load((WORKFLOWS / "daily.yml").read_text())["jobs"]["daily"]
 
 
 def test_failed_steps_names_the_failure_and_fails_the_run():
