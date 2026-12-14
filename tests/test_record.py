@@ -67,6 +67,40 @@ def test_from_fink_null_template_version_is_accepted(valid):
     valid(record.from_fink({**ROWS[1], **V11_2, "r:templateVersion": None}, AT))
 
 
+NANS = ["nan", "NaN", float("nan")]
+ANTARES = next(locus for locus in json.loads((ROOT / "tests" / "fixtures" / "antares_loci.json").read_text())
+               if locus["locus_id"] == "ANT2026hokgddwwj7ce")
+
+
+def with_newest(**props):
+    newest = max(ANTARES["alerts"], key=lambda a: a["mjd"])
+    alerts = [{**a, "properties": {**a["properties"], **props}} if a is newest else a for a in ANTARES["alerts"]]
+    return {**ANTARES, "alerts": alerts}
+
+
+@pytest.mark.parametrize("nan", NANS)
+@pytest.mark.parametrize(("theirs", "ours"), record.FINK_KEYS.items())
+def test_from_fink_nan_is_null(valid, theirs, ours, nan):
+    got = record.from_fink({**ROWS[1], **V11_2, theirs: nan}, AT)
+    assert got[ours] is None
+    valid(got)
+
+
+@pytest.mark.parametrize("nan", NANS)
+@pytest.mark.parametrize(("theirs", "ours"), record.ANTARES_KEYS.items())
+def test_from_antares_nan_is_null(valid, theirs, ours, nan):
+    got = record.from_antares(with_newest(**{theirs: nan}), AT)
+    assert got[ours] is None
+    valid(got)
+
+
+def test_carried_values_pass_through():
+    values = {"template_instrument": "", "mixed_instruments": True, "template_version": "v11", "reliability": 0.93}
+    theirs = [{t: values[o] for t, o in keys.items()} for keys in (record.FINK_KEYS, record.ANTARES_KEYS)]
+    for got in record.from_fink({**ROWS[1], **theirs[0]}, AT), record.from_antares(with_newest(**theirs[1]), AT):
+        assert {k: got[k] for k in values} == values
+
+
 def test_from_alerce():
     assert record.from_alerce(ALERCE, AT) == far("alerce", "ZTF26abcdxyz", "sn", "SN", 0.9)
 
