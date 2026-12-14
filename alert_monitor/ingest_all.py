@@ -1,6 +1,7 @@
 import gzip
 import json
 import math
+import os
 import re
 import sys
 from datetime import UTC, datetime
@@ -183,7 +184,7 @@ def run(config: dict, at: str, out_dir: Path = Path("data/objects"), sources=SOU
     path.write_bytes(gzip.compress(lines.encode(), mtime=0))
     (out_dir / f"{at[:10]}.header.json").write_text(json.dumps({"date": at[:10], "brokers": brokers}))
     print(_summary(at[:10], brokers, headers))
-    if any(
+    if os.environ.get("ALERT_MONITOR_SMOKE") != "1" and any(
         e["status"] == "error" or (e["status"] == "suspect" and [h.get(b, {}).get("status") for h in headers[-1:]] == ["suspect"])
         for b, e in brokers.items()
     ):

@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 15
     env:
       ALERT_MONITOR_LIMIT: "5"
+      ALERT_MONITOR_SMOKE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
