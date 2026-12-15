@@ -2,7 +2,7 @@ import math
 import threading
 from concurrent.futures import Future
 from itertools import count, takewhile
-from time import monotonic
+from time import monotonic, sleep
 from typing import cast
 
 from alerce.core import Alerce
@@ -13,19 +13,27 @@ from alert_monitor import ingest, record
 PAGES = 50
 CEILING = 400
 TIMEOUT = 60
+WAITS = (30, 90)
 
 
 def _timed(call, *args, **kwargs):
-    done = Future()
-
-    def run():
+    def run(done):
         try:
             done.set_result(call(*args, **kwargs))
         except Exception as exc:  # noqa: BLE001
             done.set_exception(exc)
 
-    threading.Thread(target=run, daemon=True).start()
-    return done.result(timeout=TIMEOUT)
+    for wait in (*WAITS, None):
+        done = Future()
+        threading.Thread(target=run, args=(done,), daemon=True).start()
+        try:
+            return done.result(timeout=TIMEOUT)
+        except Exception as exc:
+            detail = exc.args[0] if exc.args else None
+            code = detail.get("Error code") if isinstance(detail, dict) else None
+            if wait is None or not (isinstance(exc, TimeoutError) or code in range(500, 600)):
+                raise
+            sleep(wait)
 
 
 def fetch_field(field: dict, config: dict) -> list[dict]:

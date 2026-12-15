@@ -28,7 +28,7 @@ class Capped(Exception):
 
 
 def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[dict], dict]:
-    errors: list[Exception] = []
+    errors: list[tuple[Exception, str]] = []
     calls = 0
     results: list[list[dict]] = []
     skipped = {}
@@ -48,8 +48,11 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
         except lasair.Skipped:
             raise
         except Exception as exc:
-            errors.append(exc)
-            raise
+            if broker != "alerce":
+                errors.append((exc, ""))
+                raise
+            errors.append((exc, f" (field {args[0]['ra']},{args[0]['dec']})"))
+            result = []
         if broker == "alerce":
             results.append(result)
         if monotonic() >= deadline:
@@ -65,12 +68,12 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
         got, skipped = [], {"skipped": str(exc)}
     except Exception as exc:  # noqa: BLE001
         got = []
-        if exc not in errors:
-            errors.append(exc)
+        if all(exc is not e for e, _ in errors):
+            errors.append((exc, ""))
     minutes = round((monotonic() - start) / 60, 1)
     entry = {
         "rows": len(got),
-        "errors": [f"{type(e).__name__}: {e}" for e in errors]
+        "errors": [f"{type(e).__name__}: {e}{where}" for e, where in errors]
         + [f"Truncated: {k} filled {p} pages" for k, p in (alerce.capped(results, config) if broker == "alerce" else {}).items()]
         + ([f"stopped at cap after {calls} calls, {minutes} min"] if stopped else []),
         "calls": calls,

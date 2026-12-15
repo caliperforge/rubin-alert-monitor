@@ -90,11 +90,11 @@ def test_failing_broker_recorded_other_writes(tmp_path, monkeypatch):
     assert [json.loads(line) for line in lines] == merge.merge(list(fink.records(CONFIG, AT, fetch=fink_replay)))
     assert header(out)["brokers"]["alerce"] == {
         "rows": 0,
-        "errors": ["TimeoutError: timed out"],
-        "calls": 1,
+        "errors": [f"TimeoutError: timed out (field {f['ra']},{f['dec']})" for f in FIELDS],
+        "calls": len(FIELDS),
         "minutes": 0.0,
         "unmapped": {},
-        "pages": {},
+        "pages": {f"{f['ra']},{f['dec']}": 1 for f in FIELDS},
         "truncated": False,
         "lastmjd": {f"{f['ra']},{f['dec']}": None for f in FIELDS},
         "newest": None,
@@ -172,7 +172,7 @@ def test_pittgoogle_over_cap_recorded_others_write(tmp_path):
 
 def test_all_brokers_failing_raises_and_writes_nothing(tmp_path, monkeypatch):
     monkeypatch.setenv("ALERT_MONITOR_SMOKE", "1")
-    with pytest.raises(RuntimeError, match=r"'fink': \['TimeoutError: timed out'.*'alerce': \['TimeoutError: timed out'\]"):
+    with pytest.raises(RuntimeError, match=r"'fink': \['TimeoutError: timed out'.*'alerce': \['TimeoutError: timed out \(field 150\.1083,2\.2336\)', .*'TimeoutError: timed out \(field 320\.0,15\.0\)'\]"):
         ingest_all.run(CONFIG, AT, tmp_path / "objects", sources(timeout, timeout))
     assert not (tmp_path / "objects").exists()
 
@@ -397,6 +397,7 @@ def test_hanging_alerce_call_times_out_named_failing(tmp_path, capsys, monkeypat
 
     monkeypatch.setattr(alerce, "Alerce", Client)
     monkeypatch.setattr(alerce, "TIMEOUT", 0.05)
+    monkeypatch.setattr(alerce, "sleep", lambda wait: None)
     out = tmp_path / "objects"
     with pytest.raises(SystemExit, match="^1$"):
         ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce.fetch_field))

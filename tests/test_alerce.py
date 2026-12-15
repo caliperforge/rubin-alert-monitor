@@ -1,3 +1,4 @@
+import gzip
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -5,7 +6,7 @@ from pathlib import Path
 import pytest
 from astropy.time import Time
 
-from alert_monitor import ingest, labels, record
+from alert_monitor import ingest, ingest_all, labels, record
 from alert_monitor.sources import alerce
 
 ROOT = Path(__file__).parents[1]
@@ -19,6 +20,14 @@ COSMOS = {171194031222030448: -1810.9791, 170424318868062365: 1757.7882, 1700285
 class Stub:
     def query_detections(self, oid, format, survey):
         return []
+
+
+class APIError(Exception):
+    pass
+
+
+def api_error(code):
+    return APIError({"Error code": code, "Message": "Unknown API error.", "Data": "Unknown API error."})
 
 
 def test_fixture_replays_into_valid_records(valid):
@@ -82,6 +91,68 @@ def test_fetch_refuses_non_list(monkeypatch):
             "order_mode": "DESC",
         }
     ]
+
+
+@pytest.mark.parametrize("error", [api_error(500), api_error(502), api_error(599), TimeoutError("timed out")])
+def test_fetch_retries_transient_error_after_wait(monkeypatch, error):
+    errors, sleeps = [error], []
+
+    class Client(Stub):
+        def query_objects(self, **kwargs):
+            if errors:
+                raise errors.pop()
+            return [{"oid": 1, "lastmjd": 61400.0}]
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    monkeypatch.setattr(alerce, "sleep", sleeps.append)
+    assert alerce.fetch_field(CONFIG["fields"][0], CONFIG) == [{"oid": 1, "lastmjd": 61400.0, "newest": None}]
+    assert sleeps == [30]
+
+
+@pytest.mark.parametrize("error", [api_error(404), api_error(600), APIError({}), ValueError("expected a JSON list, got NoneType")])
+def test_fetch_raises_other_error_without_retry(monkeypatch, error):
+    calls, sleeps = [], []
+
+    class Client:
+        def query_objects(self, **kwargs):
+            calls.append(kwargs)
+            raise error
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    monkeypatch.setattr(alerce, "sleep", sleeps.append)
+    with pytest.raises(type(error)) as exc:
+        alerce.fetch_field(CONFIG["fields"][0], CONFIG)
+    assert exc.value is error
+    assert (len(calls), sleeps) == (1, [])
+
+
+def test_failing_field_keyed_and_other_fields_kept(tmp_path, monkeypatch):
+    sleeps = []
+
+    class Client(Stub):
+        def query_objects(self, **kwargs):
+            if kwargs["ra"] == 150.1083:
+                raise api_error(502)
+            return FIXTURE if kwargs["ra"] == 58.9 else []
+
+    monkeypatch.setattr(alerce, "Alerce", Client)
+    monkeypatch.setattr(alerce, "sleep", sleeps.append)
+    out = tmp_path / "objects"
+    out.mkdir()
+    since = {"150.1083,2.2336": 61000.0, "58.9,-49.32": 61000.0}
+    (out / "2026-11-06.header.json").write_text(json.dumps({"date": "2026-11-06", "brokers": {"alerce": {"lastmjd": since}}}))
+    (out / "2026-11-06.jsonl.gz").write_bytes(gzip.compress(b""))
+    path = ingest_all.run(CONFIG, AT, out, {"alerce": (alerce.records, alerce.fetch_field)})
+    entry = json.loads((out / "2026-11-07.header.json").read_text())["brokers"]["alerce"]
+    assert entry["errors"] == [
+        "APIError: {'Error code': 502, 'Message': 'Unknown API error.', 'Data': 'Unknown API error.'} (field 150.1083,2.2336)"
+    ]
+    assert sleeps == [30, 90]
+    assert (entry["rows"], entry["calls"], entry["status"]) == (len(FIXTURE), len(CONFIG["fields"]), "ok")
+    assert list(entry["pages"]) == [f"{f['ra']},{f['dec']}" for f in CONFIG["fields"]]
+    assert entry["lastmjd"] == {f"{f['ra']},{f['dec']}": since.get(f"{f['ra']},{f['dec']}") for f in CONFIG["fields"]}
+    lines = gzip.decompress(path.read_bytes()).decode().splitlines()
+    assert {json.loads(line)["id"] for line in lines} == {str(row["oid"]) for row in FIXTURE}
 
 
 def test_fetch_attaches_newest_detection_per_row(monkeypatch, valid):
