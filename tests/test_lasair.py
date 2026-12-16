@@ -1,7 +1,6 @@
 import gzip
 import json
 import ssl
-from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from email.message import Message
 from math import cos, radians
@@ -42,15 +41,14 @@ def replay(calls):
     return fetch
 
 
-def run(tmp_path, fetch, last_run=None, exits=True):
+def run(tmp_path, fetch, last_run=None):
     out = tmp_path / "objects"
     if last_run is not None:
         out.mkdir()
         (out / "2026-11-06.header.json").write_text(json.dumps({"brokers": {"lasair": {"last_run": last_run}}}))
         (out / "2026-11-06.jsonl.gz").write_bytes(gzip.compress(b""))
     sources = {"alerce": (alerce.records, lambda field, config: ALERCE), "lasair": (lasair.records, fetch)}
-    with pytest.raises(SystemExit, match="^1$") if exits else nullcontext():
-        ingest_all.run(FIELD0, AT, out, sources)
+    ingest_all.run(FIELD0, AT, out, sources)
     return json.loads((out / "2026-11-07.header.json").read_text())["brokers"]
 
 
@@ -137,7 +135,7 @@ def test_zero_rows_recorded_as_error(tmp_path, token):
     assert empty == {"rows": 0, "errors": ["NoRows: every field query returned no rows"], "calls": 1, "minutes": 0.0, "unmapped": {}, **NO_ROWS, **FAILED}
     carried = run(tmp_path, lambda *args: [], 61340.5)["lasair"]
     assert (carried["last_run"], carried["empty"]) == (61340.5, "error")
-    full = run(tmp_path / "full", replay([]), exits=False)
+    full = run(tmp_path / "full", replay([]))
     assert full["lasair"]["rows"] > 0
     assert "empty" not in full["lasair"]
     assert full["lasair"]["last_run"] == lasair.mjd(AT)
@@ -146,7 +144,7 @@ def test_zero_rows_recorded_as_error(tmp_path, token):
 
 def test_window_starts_at_stored_last_run(tmp_path, token):
     calls = []
-    run(tmp_path, replay(calls), 61340.5, exits=False)
+    run(tmp_path, replay(calls), 61340.5)
     assert calls[0][1]["conditions"].endswith(" AND lastDiaSourceMjdTai > 61340.5")
 
 

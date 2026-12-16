@@ -84,8 +84,7 @@ def test_fink_records_validate(valid):
 def test_failing_broker_recorded_other_writes(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest_all, "monotonic", lambda: 0.0)
     out = tmp_path / "objects"
-    with pytest.raises(SystemExit, match="^1$"):
-        ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=timeout))
+    ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=timeout))
     lines = gzip.decompress((out / "2026-11-07.jsonl.gz").read_bytes()).decode().splitlines()
     assert [json.loads(line) for line in lines] == merge.merge(list(fink.records(CONFIG, AT, fetch=fink_replay)))
     assert header(out)["brokers"]["alerce"] == {
@@ -149,8 +148,7 @@ def test_failing_antares_recorded_others_write(tmp_path):
         raise ConnectionError("refused")
 
     out = tmp_path / "objects"
-    with pytest.raises(SystemExit, match="^1$"):
-        ingest_all.run(CONFIG, AT, out, {**sources(), "antares": (antares.records, refused)})
+    ingest_all.run(CONFIG, AT, out, {**sources(), "antares": (antares.records, refused)})
     lines = gzip.decompress((out / "2026-11-07.jsonl.gz").read_bytes()).decode().splitlines()
     assert [json.loads(line) for line in lines] == merge.merge(records() + list(alerce.records(CONFIG, AT, fetch=alerce_replay)))
     entry = header(out)["brokers"]["antares"]
@@ -162,8 +160,7 @@ def test_pittgoogle_over_cap_recorded_others_write(tmp_path):
         raise ValueError("dry run would scan 2000000000 bytes, over the cap of 1000000000")
 
     out = tmp_path / "objects"
-    with pytest.raises(SystemExit, match="^1$"):
-        ingest_all.run(CONFIG, AT, out, {**sources(), "pittgoogle": (pittgoogle.records, over_cap)})
+    ingest_all.run(CONFIG, AT, out, {**sources(), "pittgoogle": (pittgoogle.records, over_cap)})
     lines = gzip.decompress((out / "2026-11-07.jsonl.gz").read_bytes()).decode().splitlines()
     assert [json.loads(line) for line in lines] == merge.merge(records() + list(alerce.records(CONFIG, AT, fetch=alerce_replay)))
     entry = header(out)["brokers"]["pittgoogle"]
@@ -171,10 +168,13 @@ def test_pittgoogle_over_cap_recorded_others_write(tmp_path):
 
 
 def test_all_brokers_failing_raises_and_writes_nothing(tmp_path, monkeypatch):
-    monkeypatch.setenv("ALERT_MONITOR_SMOKE", "1")
+    monkeypatch.delenv("ALERT_MONITOR_SMOKE", raising=False)
+    out = tmp_path / "objects"
+    write_day(out, "2026-11-06", {"fink": {"status": "error"}, "alerce": {"status": "error"}})
     with pytest.raises(RuntimeError, match=r"'fink': \['TimeoutError: timed out'.*'alerce': \['TimeoutError: timed out \(field 150\.1083,2\.2336\)', .*'TimeoutError: timed out \(field 320\.0,15\.0\)'\]"):
-        ingest_all.run(CONFIG, AT, tmp_path / "objects", sources(timeout, timeout))
-    assert not (tmp_path / "objects").exists()
+        ingest_all.run(CONFIG, AT, out, sources(timeout, timeout))
+    assert not (out / "2026-11-07.header.json").exists()
+    assert not (out / "2026-11-07.jsonl.gz").exists()
 
 
 def test_capped_broker_keeps_rows_and_later_brokers_run(tmp_path, monkeypatch):
@@ -196,8 +196,7 @@ def test_capped_broker_keeps_rows_and_later_brokers_run(tmp_path, monkeypatch):
     write_day(out, "2026-11-06", {"alerce": {"lastmjd": {"150.1083,2.2336": 61000.0}}})
     config = {**CONFIG, "caps": {"alerce": 1, "lasair": 1, "fink": 1}}
     srcs = {"alerce": (alerce.records, slow_alerce), "lasair": (lasair.records, slow_lasair), "fink": (fink.records, fink_replay)}
-    with pytest.raises(SystemExit, match="^1$"):
-        ingest_all.run(config, AT, out, srcs)
+    ingest_all.run(config, AT, out, srcs)
     brokers = header(out)["brokers"]
     a, la, f = brokers["alerce"], brokers["lasair"], brokers["fink"]
     assert calls == [FIELDS[0], "query/"]
@@ -363,8 +362,7 @@ def test_errors_without_rows_named_failing(tmp_path, capsys, alerce_fetch, why):
         return fink_replay(field, config)
 
     out = tmp_path / "objects"
-    with pytest.raises(SystemExit, match="^1$"):
-        ingest_all.run(CONFIG, AT, out, sources(fink_fetch=flaky, alerce_fetch=alerce_fetch))
+    ingest_all.run(CONFIG, AT, out, sources(fink_fetch=flaky, alerce_fetch=alerce_fetch))
     f = header(out)["brokers"]["fink"]
     assert f["errors"] == ["TimeoutError: timed out"]
     assert capsys.readouterr().out == (
@@ -372,8 +370,17 @@ def test_errors_without_rows_named_failing(tmp_path, capsys, alerce_fetch, why):
     )
 
 
-@pytest.mark.parametrize("smoke", ["1", None])
-def test_broker_failure_fails_the_run_only_outside_smoke(tmp_path, capsys, monkeypatch, smoke):
+@pytest.mark.parametrize(
+    ("before", "smoke", "exits"),
+    [
+        (None, None, False),
+        ({"alerce": {"status": "error"}}, None, True),
+        ({"fink": {"status": "error"}}, None, False),
+        ({"alerce": {"status": "suspect"}}, None, False),
+        ({"alerce": {"status": "error"}}, "1", False),
+    ],
+)
+def test_broker_failure_fails_the_run_only_outside_smoke(tmp_path, capsys, monkeypatch, before, smoke, exits):
     def no_rows(field, config):
         raise lasair.NoRows("every field query returned no rows")
 
@@ -382,7 +389,9 @@ def test_broker_failure_fails_the_run_only_outside_smoke(tmp_path, capsys, monke
     else:
         monkeypatch.delenv("ALERT_MONITOR_SMOKE", raising=False)
     out = tmp_path / "objects"
-    with nullcontext() if smoke else pytest.raises(SystemExit, match="^1$"):
+    if before is not None:
+        write_day(out, "2026-11-06", before)
+    with pytest.raises(SystemExit, match="^1$") if exits else nullcontext():
         assert ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=no_rows)) == out / "2026-11-07.jsonl.gz"
     assert header(out)["brokers"]["alerce"]["status"] == "error"
     assert capsys.readouterr().out.endswith("failing: alerce (NoRows)\n")
@@ -399,8 +408,7 @@ def test_hanging_alerce_call_times_out_named_failing(tmp_path, capsys, monkeypat
     monkeypatch.setattr(alerce, "TIMEOUT", 0.05)
     monkeypatch.setattr(alerce, "sleep", lambda wait: None)
     out = tmp_path / "objects"
-    with pytest.raises(SystemExit, match="^1$"):
-        ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce.fetch_field))
+    ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce.fetch_field))
     brokers = header(out)["brokers"]
     assert brokers["alerce"]["errors"][0].startswith("TimeoutError")
     assert brokers["fink"]["rows"]
@@ -408,15 +416,11 @@ def test_hanging_alerce_call_times_out_named_failing(tmp_path, capsys, monkeypat
     release.set()
 
 
-@pytest.mark.parametrize(
-    ("stale", "alerce_fetch", "exits"),
-    [([False, True], alerce_replay, nullcontext()), ([True, True], timeout, pytest.raises(SystemExit, match="^1$"))],
-)
-def test_stale_two_days_or_nothing_moved_not_named(tmp_path, capsys, stale, alerce_fetch, exits):
+@pytest.mark.parametrize(("stale", "alerce_fetch"), [([False, True], alerce_replay), ([True, True], timeout)])
+def test_stale_two_days_or_nothing_moved_not_named(tmp_path, capsys, stale, alerce_fetch):
     out = tmp_path / "objects"
     stale_days(out, stale)
-    with exits:
-        ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce_fetch))
+    ingest_all.run(CONFIG, AT, out, sources(alerce_fetch=alerce_fetch))
     assert header(out)["brokers"]["fink"]["stale"] is True
     assert "stale 3 days" not in capsys.readouterr().out
 
