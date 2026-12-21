@@ -42,15 +42,15 @@ def test_truthfirst_follows_tns_and_fails_the_run_after_commit():
     assert "truthfirst=${{ steps.truthfirst.outcome }}" in NAMED["failed steps"]["env"]["OUTCOMES"]
 
 
-def test_every_step_after_the_pulls_continues_and_the_commit_always_runs():
+def test_every_step_from_the_snapshot_continues_and_the_commit_always_runs():
     commit = next(s for s in STEPS if "git push" in s.get("run", ""))
     ingest = next(s for s in STEPS if s.get("run") == "uv run python -m alert_monitor.ingest")
-    derived = STEPS[STEPS.index(ingest) + 1 : STEPS.index(commit)]
+    assert STEPS[STEPS.index(ingest) - 1] == {"uses": "astral-sh/setup-uv@v6"}
+    derived = STEPS[STEPS.index(ingest) : STEPS.index(commit)]
     assert [s["id"] for s in derived] == [
-        "gcp_key", "ingest_all", "tns", "truthfirst", "bts", "truth", "completeness", "scores", "labels", "views", "points", "hosts", "picks"
+        "ingest", "gcp_key", "ingest_all", "tns", "truthfirst", "bts", "truth", "completeness", "scores", "labels", "views", "points", "hosts", "picks"
     ]
     assert all(s["continue-on-error"] is True for s in derived)
-    assert "continue-on-error" not in ingest
     assert commit["if"] == "always()"
 
 
@@ -69,6 +69,8 @@ def test_failed_steps_lists_every_continue_on_error_step_and_names_each_failure(
 
     done = run({"views": "failure", "picks": "failure"})
     assert (done.returncode, done.stdout) == (1, "failed: views picks\n")
+    done = run({"ingest": "failure"})
+    assert (done.returncode, done.stdout) == (1, "failed: ingest\n")
     done = run({"hosts": "skipped", "picks": "skipped"})
     assert (done.returncode, done.stdout) == (0, "")
 

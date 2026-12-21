@@ -82,7 +82,7 @@ The table at the end of `results/label_sanity.md` compares each of today's share
 
 ## Daily run
 
-`.github/workflows/daily.yml` runs the snapshot, `ingest_all` and the label checks at 11:00 UTC daily, and on manual dispatch, then commits `data/snapshots/<YYYY-MM-DD>.json.gz`, `data/objects`, `results/label_sanity.jsonl`, `results/label_sanity.md` and `data/points.json` to main. When no field returns rows, or the gzipped snapshot is over 50 MB, the job fails and commits nothing.
+`.github/workflows/daily.yml` runs the snapshot, `ingest_all` and the label checks at 11:00 UTC daily, and on manual dispatch, then commits `data/snapshots/<YYYY-MM-DD>.json.gz`, `data/objects`, `results/label_sanity.jsonl`, `results/label_sanity.md` and `data/points.json` to main. When no field returns rows, or the gzipped snapshot is over 50 MB, no snapshot is written that day, the other steps still run and commit, and the job fails.
 
 ## Page
 

@@ -21,7 +21,9 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - uses: astral-sh/setup-uv@v6
-      - run: uv run python -m alert_monitor.ingest
+      - id: ingest
+        run: uv run python -m alert_monitor.ingest
+        continue-on-error: true
       - name: gcp key
         id: gcp_key
         run: printf '%s' "$GCP_RUBIN_KEY" > "$RUNNER_TEMP/gcp-rubin-key.json"
@@ -80,6 +82,7 @@ jobs:
         if: always()
         env:
           OUTCOMES: >-
+            ingest=${{ steps.ingest.outcome }}
             gcp_key=${{ steps.gcp_key.outcome }}
             ingest_all=${{ steps.ingest_all.outcome }}
             tns=${{ steps.tns.outcome }}
