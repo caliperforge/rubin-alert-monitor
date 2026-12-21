@@ -1,0 +1,11 @@
+[
+  {"measure": "nw-outcomes", "checked": "2026-12-21", "method": "Each lost designation traced to the MPC previous-designations list for the reason it left the confirmation page.", "sample": "189 lost of 1,021 outcomes, 2026-11-06 to 2026-12-20", "result": "failed", "by": "neo-watch#21"},
+  {"measure": "nw-days", "checked": null, "method": "Each day's added and removed designations traced to the MPC confirmation page and previous-designations list.", "sample": null, "result": "unchecked", "by": null},
+  {"measure": "nw-tonight", "checked": null, "method": "Each row traced to the MPC confirmation page read it came from.", "sample": null, "result": "unchecked", "by": null},
+  {"measure": "far-counts", "checked": null, "method": "Each counted object traced to Fink's and ALeRCE's responses for its id.", "sample": null, "result": "unchecked", "by": null},
+  {"measure": "far-age", "checked": null, "method": "Each object's label and first detection traced to Fink's response for its id.", "sample": null, "result": "unchecked", "by": null},
+  {"measure": "far-flow", "checked": null, "method": "Each object's label pair traced to Fink's and ALeRCE's responses for its id.", "sample": null, "result": "unchecked", "by": null},
+  {"measure": "far-redshift", "checked": null, "method": "Each object's Fink label traced to Fink's response and its host redshift to the DESI Legacy Surveys DR10 catalogue.", "sample": null, "result": "unchecked", "by": null},
+  {"measure": "sc-recall", "checked": "2026-12-21", "method": "Each classified truth row traced to its TNS object and each scored label to the broker's record for that object.", "sample": "108 classified truth rows (47 TNS objects), objects 2026-12-19, truth-first 2026-12-17", "result": "failed", "by": "COO"},
+  {"measure": "far-point", "checked": null, "method": "Each supernova-labelled object on a point source traced to Fink's response and the DESI Legacy Surveys DR10 catalogue.", "sample": null, "result": "unchecked", "by": null}
+]

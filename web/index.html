@@ -182,7 +182,9 @@ td.dim{color:var(--muted)}
 .about a{color:inherit}
 .warnbox{border-left:3px solid var(--warn);padding-left:10px}
 .zgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.contents{display:contents}
 </style>
+<style id="gate">[data-measure]>:not(h3,.counts span,.unchecked){display:none}</style>
 </head><body>
 <div class="gut"><div class="inner topbar">
   <div class="eyebrow" id="stamp">Loading</div>
@@ -220,18 +222,21 @@ td.dim{color:var(--muted)}
 
   <main class="gut"><div class="inner lane">
     <div class="row">
-      <div class="panel plain">
+      <div class="panel plain" data-measure="nw-days">
         <h3>Per day</h3>
+        <span class="unchecked">not yet checked against source</span>
         <div class="legend"><span><span class="sw" style="background:var(--near)"></span>Added</span><span><span class="sw" style="background:var(--muted)"></span>Removed</span></div>
         <div id="nw-days"></div>
       </div>
-      <div class="panel plain">
+      <div class="panel plain" data-measure="nw-outcomes">
         <h3 id="out-h">Outcomes</h3>
+        <span class="unchecked">not yet checked against source</span>
         <div id="nw-funnel"></div>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel" data-measure="nw-tonight">
       <h3>Tonight from your location</h3>
+      <span class="unchecked">not yet checked against source</span>
       <div class="tbar">
         <label>Faintest you can reach <select id="vlim"><option value="18">V 18</option><option value="19">V 19</option><option value="20" selected>V 20</option><option value="21">V 21</option><option value="22">V 22</option><option value="99">Any</option></select></label>
         <label><input type="checkbox" id="onlyobs" checked> Only objects I can observe tonight</label>
@@ -296,30 +301,34 @@ td.dim{color:var(--muted)}
           <div class="slabel">First seen by <output id="tdayOut"></output></div>
           <div class="slider"><button type="button" class="play" id="play" aria-label="Play">▶</button><input type="range" id="tday" aria-label="First seen by"></div>
         </div>
-        <div class="sidebox" id="legend"></div>
+        <div class="sidebox" data-measure="far-counts"><div class="contents" id="legend"></div><span class="unchecked">not yet checked against source</span></div>
       </aside>
     </div>
   </div></section>
 
   <main class="gut"><div class="inner lane">
     <div class="row">
-      <div class="panel plain">
+      <div class="panel plain" data-measure="far-age">
         <h3>Fink label by age</h3>
+        <span class="unchecked">not yet checked against source</span>
         <div class="legend" id="age-legend"></div>
         <div id="rb-age"></div>
       </div>
-      <div class="panel plain">
+      <div class="panel plain" data-measure="far-flow">
         <h3>Fink → ALeRCE</h3>
+        <span class="unchecked">not yet checked against source</span>
         <div id="rb-sankey"></div>
       </div>
     </div>
-    <div class="panel plain">
+    <div class="panel plain" data-measure="far-redshift">
       <h3>Host-galaxy redshift by Fink label</h3>
+      <span class="unchecked">not yet checked against source</span>
       <p id="z-note" style="margin:0;font-size:12px;color:var(--muted)"></p>
       <div class="zgrid" id="rb-z"></div>
     </div>
-    <div class="panel plain">
+    <div class="panel plain" data-measure="sc-recall">
       <h3>Supernova recall by broker</h3>
+      <span class="unchecked">not yet checked against source</span>
       <p id="sc-note" style="margin:0;font-size:12px;color:var(--muted)"></p>
       <table id="sc-table"></table>
     </div>
@@ -338,7 +347,7 @@ td.dim{color:var(--muted)}
   <section class="warnbox">
     <h3>Known issues</h3>
     <ul id="caveats">
-      <li>Many objects that Fink labels supernova sit on a point source, which a supernova should not: <span id="cv-point">loading</span>. They are probably variable stars or AGN; treat the supernova label with care in those fields.</li>
+      <li>Many objects that Fink labels supernova sit on a point source, which a supernova should not: <span data-measure="far-point"><span id="cv-point">loading</span><span class="unchecked">not yet checked against source</span></span>. They are probably variable stars or AGN; treat the supernova label with care in those fields.</li>
       <li>The host rule has not yet been checked against the galaxies with a known spectroscopic redshift.</li>
       <li>The asteroid sky map places each object at its last reported position; it moves during the night.</li>
     </ul>
@@ -497,10 +506,11 @@ new ResizeObserver(()=>renderSky()).observe(sky);
 /* ---------- counts, charts, table ---------- */
 let out=null, left=0;
 const dm = iso => new Date(iso+(iso.length===10?'T12:00:00Z':'')).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'America/Guatemala'});
+const UNCHECKED='<span class="unchecked">not yet checked against source</span>';
 function counts(){
   document.getElementById('counts').innerHTML=[
-    [objs.length,'Waiting'],[objs.filter(o=>o.unseen>1).length,'Unseen 1 d+','amber'],[out.lost,'Lost since '+dm(D.since)],[gtLabel(POLL),'Last check, '+dm(D.polled_at)]
-  ].map(([v,k,c])=>`<div class="${c||''}"><b>${v}</b><span>${k}</span></div>`).join('');
+    [objs.length,'Waiting','','nw-tonight'],[objs.filter(o=>o.unseen>1).length,'Unseen 1 d+','amber','nw-tonight'],[out.lost,'Lost since '+dm(D.since),'','nw-outcomes'],[gtLabel(POLL),'Last check, '+dm(D.polled_at)]
+  ].map(([v,k,c,m])=>`<div class="${c||''}"${m?` data-measure="${m}"`:''}><b>${v}</b><span>${k}</span>${m?UNCHECKED:''}</div>`).join('');
   document.getElementById('out-h').textContent='Outcomes since '+dm(D.since);
 }
 
@@ -561,7 +571,7 @@ const RS = 4100, HZ = 1.35, DWMAX = 420;
 let P=null, st={field:1, view:'3d', mode:'all', unk:false, z:'dist', nodist:false, color:'label', T:M.tmax}, F=null, three=null, pinnedK=null, spin=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 function farCounts(){ document.getElementById('rb-counts').innerHTML=[
   [fmt(M.count),'Objects'],[fmt(M.old_sn),'Supernovae 200 d+','amber'],[M.pair.filter(p=>p[0]==='sn'&&p[1]==='sn').reduce((a,p)=>a+p[2],0),'Fink & ALeRCE agree SN']
-].map(([v,k,c])=>`<div class="${c||''}"><b>${v}</b><span>${k}</span></div>`).join(''); }
+].map(([v,k,c])=>`<div class="${c||''}" data-measure="far-counts"><b>${v}</b><span>${k}</span>${UNCHECKED}</div>`).join(''); }
 
 /* controls */
 function seg(id,attr,cb){ const g=document.getElementById(id); g.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); cb(b.dataset[attr]); }); }
@@ -862,6 +872,17 @@ function scoreboard(S){
 fetch('https://raw.githubusercontent.com/caliperforge/rubin-alert-monitor/main/data/scores.json').then(r=>r.ok?r.json():null)
   .then(S=>{ if(!S) throw new Error('scores.json'); scoreboard(S); })
   .catch(()=>{ document.getElementById('sc-note').textContent='The scoreboard did not load.'; });
+const NW='caliperforge/neo-watch', RAM='caliperforge/rubin-alert-monitor', FAR=['web/far.py','alert_monitor/points.py'];
+const CODE={'nw-outcomes':[NW,['neowatch/outcomes.py','neowatch/mpc.py','neowatch/views.py']], 'nw-days':[NW,['neowatch/views.py']], 'nw-tonight':[NW,['neowatch/poll.py']],
+  'far-counts':[RAM,FAR], 'far-age':[RAM,FAR], 'far-flow':[RAM,FAR], 'far-redshift':[RAM,[...FAR,'alert_monitor/hosts.py']], 'far-point':[RAM,[...FAR,'alert_monitor/hosts.py']],
+  'sc-recall':[RAM,['alert_monitor/scores.py','alert_monitor/truth.py']]};
+const committed=(repo,path)=>fetch(`https://api.github.com/repos/${repo}/commits?path=${path}&per_page=1`).then(r=>{ if(!r.ok) throw new Error(path+' '+r.status); return r.json(); }).then(c=>c[0].commit.committer.date.slice(0,10));
+fetch(`https://raw.githubusercontent.com/${RAM}/main/data/source_checks.json`,{cache:'no-store'}).then(r=>{ if(!r.ok) throw new Error('source_checks.json '+r.status); return r.json(); })
+  .then(checks=>Promise.all(checks.filter(c=>c.result==='passed').map(c=>{ const [repo,paths]=CODE[c.measure];
+    return Promise.all(paths.map(p=>committed(repo,p))).then(ds=>ds.every(d=>c.checked>=d)?c.measure:null,()=>null); })))
+  .then(ms=>{ const on=ms.filter(Boolean).map(m=>`[data-measure="${m}"]`).join(',');
+    if(on) document.getElementById('gate').textContent=`[data-measure]:not(${on})>:not(h3,.counts span,.unchecked),:is(${on})>.unchecked{display:none}`; })
+  .catch(()=>{});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawCharts);
 new MutationObserver(drawCharts).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 

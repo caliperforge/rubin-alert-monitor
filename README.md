@@ -88,6 +88,10 @@ The table at the end of `results/label_sanity.md` compares each of today's share
 
 `.github/workflows/pages.yml` publishes `site/`, with its `sky-ui` submodule, and `data/views.json` and `data/points.json` under `data/` to GitHub Pages on each push to main and after each successful daily run.
 
+## Source checks
+
+Each number panel in `web/index.html` names its measure in `data-measure`, and shows "not yet checked against source" until `data/source_checks.json` clears it. To check a measure, take a sample of its rows back to the original source (the MPC list, the TNS file or the broker's response), confirm what its label means there, and write the entry: `{"measure", "checked": "<YYYY-MM-DD>", "method", "sample", "result": "passed" | "failed" | "unchecked", "by"}`. The number shows only while the entry has passed and its `checked` date is on or after the newest commit to each code path the page's `CODE` map lists for that measure.
+
 ## Combined run
 
 `uv run python -m alert_monitor.ingest_all` fetches Fink, ALeRCE, Lasair, ANTARES and Pitt-Google, merges their records, validates each against the sky-schema object schema, and writes `data/objects/<YYYY-MM-DD>.jsonl.gz`, one record per line, and `data/objects/<YYYY-MM-DD>.header.json`:
