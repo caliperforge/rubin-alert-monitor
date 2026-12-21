@@ -318,6 +318,11 @@ td.dim{color:var(--muted)}
       <p id="z-note" style="margin:0;font-size:12px;color:var(--muted)"></p>
       <div class="zgrid" id="rb-z"></div>
     </div>
+    <div class="panel plain">
+      <h3>Supernova recall by broker</h3>
+      <p id="sc-note" style="margin:0;font-size:12px;color:var(--muted)"></p>
+      <table id="sc-table"></table>
+    </div>
   </div></main>
 </div>
 
@@ -849,6 +854,14 @@ Promise.all(['state/latest.json','data/views.json','state/headers.json'].map(p=>
     days: v.days.slice(-21), since: v.days[0].day, outcomes: v.outcomes.all_time }))
   .catch(err=>{ stamp.textContent='Asteroid data did not load'; sky.insertAdjacentHTML('beforeend',`<p class="err" style="position:absolute;left:16px;top:12px">Could not load the asteroid data (${err.message}).</p>`); });
 fetch('data/far.json').then(r=>r.ok?r.json():null).then(m=>{ if(m && !P){ Object.assign(M,m); farNotes(); } }).catch(()=>{});
+function scoreboard(S){
+  document.getElementById('sc-note').textContent=`${fmt(S.truth.objects)} TNS-classified objects. Recall is the share of confirmed supernovae the broker calls supernova-like, counting each object once.`;
+  document.getElementById('sc-table').innerHTML='<tr><th>Broker</th><th>Objects labelled</th><th>Supernova recall</th></tr>'
+    +[['fink','Fink'],['alerce','ALeRCE'],['lasair','Lasair']].map(([b,name])=>{ const t=S.totals[b]; return `<tr><td>${name}</td><td>${fmt(t.n)}</td><td>${t.sn_recall==null?'–':pct(t.sn_recall)}</td></tr>`; }).join('');
+}
+fetch('https://raw.githubusercontent.com/caliperforge/rubin-alert-monitor/main/data/scores.json').then(r=>r.ok?r.json():null)
+  .then(S=>{ if(!S) throw new Error('scores.json'); scoreboard(S); })
+  .catch(()=>{ document.getElementById('sc-note').textContent='The scoreboard did not load.'; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawCharts);
 new MutationObserver(drawCharts).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
