@@ -15,6 +15,7 @@ from tests.test_truth import catalogue, objects
 FIXTURES = Path(__file__).parent / "fixtures"
 BTS = "https://sites.astro.caltech.edu/ztf/bts/explorer.php?format=csv&subsample=all"
 ZLIONS = "https://sites.astro.caltech.edu/LIONS/data/lions_sample_InRbn.csv"
+AGENT = "caliperforge rubin-alert-monitor (https://github.com/caliperforge/rubin-alert-monitor)"
 BODIES = {BTS: (FIXTURES / "bts.csv").read_bytes(), ZLIONS: (FIXTURES / "zlions.csv").read_bytes()}
 NO_TYPE = BODIES[BTS].replace(b",type,", b",kind,")
 
@@ -40,12 +41,12 @@ def test_download_writes_both_caches(monkeypatch, tmp_path):
     calls = []
 
     def urlopen(req, timeout):
-        calls.append((req.full_url, timeout))
+        calls.append((req.full_url, req.get_header("User-agent"), timeout))
         return io.BytesIO(BODIES[req.full_url])
 
     monkeypatch.setattr(bts, "urlopen", urlopen)
     bts.download(tmp_path / "bts")
-    assert calls == [(BTS, ingest.TIMEOUT), (ZLIONS, ingest.TIMEOUT)]
+    assert calls == [(BTS, AGENT, ingest.TIMEOUT), (ZLIONS, AGENT, ingest.TIMEOUT)]
     assert (tmp_path / "bts" / "bts.csv").read_bytes() == BODIES[BTS]
     assert (tmp_path / "bts" / "zlions.csv").read_bytes() == BODIES[ZLIONS]
 
