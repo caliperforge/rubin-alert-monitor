@@ -20,7 +20,11 @@ def fetch(name: str, columns: list[str] = COLUMNS) -> list[dict] | None:
     try:
         body = ingest.read_twice(urlopen, req)
     except HTTPError as exc:
-        print(f"tns: {req.full_url} HTTP {exc.code}", file=sys.stderr)
+        print(
+            f"tns: {req.full_url} HTTP {exc.code} server={exc.headers.get('server')} "
+            f"retry-after={exc.headers.get('retry-after')}: {exc.read().decode(errors='replace')[:200]}",
+            file=sys.stderr,
+        )
         return None
     except OSError as exc:
         print(f"tns: {req.full_url} {exc}", file=sys.stderr)
@@ -31,23 +35,28 @@ def fetch(name: str, columns: list[str] = COLUMNS) -> list[dict] | None:
     return [{c: row["declination" if c == "dec" else c] for c in columns} for row in rows]
 
 
-def update(out: Path = OUT, day: date | None = None) -> None:
+def newest(rows: dict) -> str:
+    return max((r["lastmodified"] for r in rows.values()), default="")[:10]
+
+
+def update(out: Path = OUT, today: date | None = None) -> int:
+    today = today or date.today()
     rows = {}
-    name = "tns_public_objects.csv.zip"
     if out.exists():
         with out.open(newline="") as f:
             rows = {row["name"]: row for row in csv.DictReader(f)}
-        day = day or date.today() - timedelta(days=1)
-        name = f"tns_public_objects_{day:%Y%m%d}.csv.zip"
-    if (fetched := fetch(name)) is None:
-        return
-    rows |= {row["name"]: row for row in fetched}
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", newline="") as f:
-        writer = csv.DictWriter(f, COLUMNS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows[k] for k in sorted(rows))
+    name = f"tns_public_objects_{today - timedelta(days=1):%Y%m%d}.csv.zip"
+    if newest(rows) < f"{today - timedelta(days=2)}":
+        name = "tns_public_objects.csv.zip"
+    if (fetched := fetch(name)) is not None:
+        rows |= {row["name"]: row for row in fetched}
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w", newline="") as f:
+            writer = csv.DictWriter(f, COLUMNS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows[k] for k in sorted(rows))
+    return int(newest(rows) < f"{today - timedelta(days=3)}")
 
 
 if __name__ == "__main__":
-    update()
+    sys.exit(update())

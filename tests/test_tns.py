@@ -50,8 +50,16 @@ def test_full_list_when_missing(tmp_path, seen):
 def test_delta_replaces_one_row_and_adds_one(tmp_path, seen):
     out = tmp_path / "objects.csv"
     out.write_bytes(SEED)
-    tns.update(out, day=date(2026, 12, 2))
-    assert seen == [(URL + "tns_public_objects_20261202.csv.zip", MARKER, ingest.TIMEOUT)]
+    assert tns.update(out, today=date(2026, 12, 2)) == 0
+    assert seen == [(URL + "tns_public_objects_20261201.csv.zip", MARKER, ingest.TIMEOUT)]
+    assert out.read_text().splitlines() == [HEADER, f"{KEPT},,", ABC, XYZ]
+
+
+def test_list_older_than_two_days_fetches_full_file(tmp_path, seen):
+    out = tmp_path / "objects.csv"
+    out.write_bytes(SEED)
+    tns.update(out, today=date(2026, 12, 3))
+    assert seen == [(URL + "tns_public_objects.csv.zip", MARKER, ingest.TIMEOUT)]
     assert out.read_text().splitlines() == [HEADER, f"{KEPT},,", ABC, XYZ]
 
 
@@ -65,15 +73,33 @@ def test_fetch_keeps_extra_columns(seen):
 
 @pytest.mark.parametrize("code", [403, 404])
 def test_http_error_keeps_file(monkeypatch, tmp_path, capsys, code):
+    body = "<html>" + "x" * 300
+    hdrs = Message()
+    hdrs["Server"] = "cloudflare"
+    hdrs["Retry-After"] = "3600"
+
     def urlopen(req, timeout):
-        raise HTTPError(req.full_url, code, "refused", Message(), None)
+        raise HTTPError(req.full_url, code, "refused", hdrs, io.BytesIO(body.encode()))
 
     monkeypatch.setattr(tns, "urlopen", urlopen)
     out = tmp_path / "objects.csv"
     out.write_bytes(SEED)
-    tns.update(out, day=date(2026, 12, 2))
+    assert tns.update(out, today=date(2026, 12, 2)) == 0
     assert out.read_bytes() == SEED
-    assert capsys.readouterr().err == f"tns: {URL}tns_public_objects_20261202.csv.zip HTTP {code}\n"
+    assert capsys.readouterr().err == (
+        f"tns: {URL}tns_public_objects_20261201.csv.zip HTTP {code} server=cloudflare retry-after=3600: {body[:200]}\n"
+    )
+
+
+def test_refused_fetch_on_stale_list_exits_1(monkeypatch, tmp_path):
+    def urlopen(req, timeout):
+        raise HTTPError(req.full_url, 403, "refused", Message(), None)
+
+    monkeypatch.setattr(tns, "urlopen", urlopen)
+    out = tmp_path / "objects.csv"
+    out.write_bytes(SEED)
+    assert tns.update(out, today=date(2026, 12, 4)) == 1
+    assert out.read_bytes() == SEED
 
 
 def test_timeout_twice_keeps_file(monkeypatch, tmp_path, capsys):
@@ -86,7 +112,7 @@ def test_timeout_twice_keeps_file(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(tns, "urlopen", urlopen)
     out = tmp_path / "objects.csv"
     out.write_bytes(SEED)
-    tns.update(out, day=date(2026, 12, 2))
+    tns.update(out, today=date(2026, 12, 3))
     assert out.read_bytes() == SEED
     assert len(calls) == 2
-    assert capsys.readouterr().err == f"tns: {URL}tns_public_objects_20261202.csv.zip <urlopen error timed out>\n"
+    assert capsys.readouterr().err == f"tns: {URL}tns_public_objects.csv.zip <urlopen error timed out>\n"
