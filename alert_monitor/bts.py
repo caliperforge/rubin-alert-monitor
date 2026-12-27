@@ -16,6 +16,7 @@ URLS = {
     "bts": "https://sites.astro.caltech.edu/ztf/bts/explorer.php?format=csv&subsample=all",
     "zlions": "https://sites.astro.caltech.edu/LIONS/data/lions_sample_InRbn.csv",
 }
+AGENT = "caliperforge rubin-alert-monitor (https://github.com/caliperforge/rubin-alert-monitor)"
 OUT = Path("data/bts")
 COLUMNS = {"bts": ("ZTFID", "RA", "Dec", "type", "redshift"), "zlions": ("ztf_name", "ra", "dec", "classification", "redshift")}
 HEADERS = Path("data/objects")
@@ -29,7 +30,7 @@ def download(out: Path = OUT, header: Path | None = None) -> None:
     skipped = {}
     for source, url in URLS.items():
         try:
-            body = ingest.read_twice(urlopen, Request(url))
+            body = ingest.read_twice(urlopen, Request(url, headers={"User-Agent": AGENT}))
         except HTTPError as exc:
             print(f"bts: {url} HTTP {exc.code}", file=sys.stderr)
             skipped[source] = f"HTTP {exc.code}"
