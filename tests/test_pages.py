@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).parents[1]
@@ -14,8 +16,15 @@ def test_triggers_on_push_to_main_and_after_daily():
     assert WORKFLOW[True]["workflow_run"] == {"workflows": ["daily"], "types": ["completed"]}
 
 
-def test_deploys_after_daily_only_on_success():
-    assert JOB["if"] == "github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'"
+@pytest.mark.parametrize("event_name,conclusion,deploys", [
+    ("push", None, True),
+    ("workflow_run", "success", True),
+    ("workflow_run", "failure", True),
+    ("workflow_run", "cancelled", False),
+])
+def test_deploys_after_push_and_finished_daily_but_not_cancelled(event_name, conclusion, deploys):
+    github = SimpleNamespace(event_name=event_name, event=SimpleNamespace(workflow_run=SimpleNamespace(conclusion=conclusion)))
+    assert eval(JOB["if"].replace("||", " or "), {"__builtins__": {}}, {"github": github}) is deploys
 
 
 def test_checkout_fetches_submodules():
