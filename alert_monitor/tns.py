@@ -58,8 +58,10 @@ def update(out: Path = OUT, today: date | None = None) -> int:
             writer.writerows(rows[k] for k in sorted(rows))
     if newest(rows) >= f"{today - timedelta(days=3)}":
         return 0
+    if os.environ.get("ALERT_MONITOR_SMOKE") != "1":
+        return 1
     print(f"tns: list is stale, newest lastmodified {newest(rows)}", file=sys.stderr)
-    return int(os.environ.get("ALERT_MONITOR_SMOKE") != "1")
+    return 0
 
 
 if __name__ == "__main__":
