@@ -86,7 +86,7 @@ The table at the end of `results/label_sanity.md` compares each of today's share
 
 ## Page
 
-`.github/workflows/pages.yml` publishes `site/`, with its `sky-ui` submodule, and `data/views.json` and `data/points.json` under `data/` to GitHub Pages on each push to main and after each successful daily run.
+`.github/workflows/pages.yml` publishes `site/`, with its `sky-ui` submodule, and `data/views.json` and `data/points.json` under `data/` to GitHub Pages on each push to main and after each daily run that succeeds or fails.
 
 ## Source checks
 
