@@ -39,6 +39,7 @@ def download(out: Path = OUT, header: Path | None = None) -> None:
             skipped[source] = "unreachable"
             print(f"bts: {url} {exc}; kept {source}.csv committed {ingest.committed(out / f'{source}.csv')}", file=sys.stderr)
             continue
+        body = body.lstrip(b"\r\n")
         if missing := _missing(source, next(csv.reader(body.decode(errors="replace").splitlines()[:1]), [])):
             skipped[source] = f"header missing {', '.join(missing)}"
             print(f"bts: {source} {skipped[source]}", file=sys.stderr)

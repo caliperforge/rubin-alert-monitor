@@ -123,6 +123,14 @@ def test_html_body_is_refused_and_cache_kept(monkeypatch, tmp_path, capsys):
     assert capsys.readouterr().err == "bts: bts header missing ZTFID, RA, Dec, type, redshift\n"
 
 
+def test_blank_first_line_is_stripped_and_read(monkeypatch, tmp_path, capsys):
+    serve(monkeypatch, b"\r\n" + BODIES[BTS])
+    bts.download(tmp_path)
+    assert (tmp_path / "bts.csv").read_bytes() == BODIES[BTS]
+    assert [r["name"] for r in bts.rows("bts", tmp_path / "bts.csv")] == ["ZTF26aaaaaab", "ZTF26aaaaaac", "ZTF26aaaaaae"]
+    assert capsys.readouterr().err == ""
+
+
 def test_body_missing_type_is_refused_and_cache_kept(monkeypatch, tmp_path, capsys):
     serve(monkeypatch, NO_TYPE)
     (tmp_path / "bts.csv").write_bytes(b"kept")
