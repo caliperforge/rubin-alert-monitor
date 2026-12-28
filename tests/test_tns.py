@@ -91,15 +91,21 @@ def test_http_error_keeps_file(monkeypatch, tmp_path, capsys, code):
     )
 
 
-def test_refused_fetch_on_stale_list_exits_1(monkeypatch, tmp_path):
+@pytest.mark.parametrize("smoke, code", [(None, 1), ("1", 0)])
+def test_refused_fetch_on_stale_list_exits_1(monkeypatch, tmp_path, capsys, smoke, code):
     def urlopen(req, timeout):
         raise HTTPError(req.full_url, 403, "refused", Message(), None)
 
+    if smoke:
+        monkeypatch.setenv("ALERT_MONITOR_SMOKE", smoke)
+    else:
+        monkeypatch.delenv("ALERT_MONITOR_SMOKE", raising=False)
     monkeypatch.setattr(tns, "urlopen", urlopen)
     out = tmp_path / "objects.csv"
     out.write_bytes(SEED)
-    assert tns.update(out, today=date(2026, 12, 4)) == 1
+    assert tns.update(out, today=date(2026, 12, 4)) == code
     assert out.read_bytes() == SEED
+    assert capsys.readouterr().err.endswith("tns: list is stale, newest lastmodified 2026-11-30\n")
 
 
 def test_timeout_twice_keeps_file(monkeypatch, tmp_path, capsys):

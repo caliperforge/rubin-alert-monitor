@@ -1,5 +1,6 @@
 import csv
 import io
+import os
 import sys
 import zipfile
 from datetime import date, timedelta
@@ -55,7 +56,10 @@ def update(out: Path = OUT, today: date | None = None) -> int:
             writer = csv.DictWriter(f, COLUMNS, lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows[k] for k in sorted(rows))
-    return int(newest(rows) < f"{today - timedelta(days=3)}")
+    if newest(rows) >= f"{today - timedelta(days=3)}":
+        return 0
+    print(f"tns: list is stale, newest lastmodified {newest(rows)}", file=sys.stderr)
+    return int(os.environ.get("ALERT_MONITOR_SMOKE") != "1")
 
 
 if __name__ == "__main__":
