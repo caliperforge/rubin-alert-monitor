@@ -178,10 +178,11 @@ def test_all_brokers_failing_raises_and_writes_nothing(tmp_path, monkeypatch):
 
 
 def test_capped_broker_keeps_rows_and_later_brokers_run(tmp_path, monkeypatch):
-    now, calls = [0.0], []
+    now, calls, starts = [0.0], [], []
 
     def slow_alerce(field, config):
         calls.append(field)
+        starts.append(config["lastmjd"][0])
         now[0] += 61
         return alerce_replay(field, config)
 
@@ -201,11 +202,13 @@ def test_capped_broker_keeps_rows_and_later_brokers_run(tmp_path, monkeypatch):
     a, la, f = brokers["alerce"], brokers["lasair"], brokers["fink"]
     assert calls == [FIELDS[0], "query/"]
     assert (a["rows"], a["calls"], a["errors"]) == (len(ALERCE), 1, ["stopped at cap after 1 calls, 1.0 min"])
-    assert a["lastmjd"]["150.1083,2.2336"] == 61000.0
+    assert a["lastmjd"] == {**{f"{f['ra']},{f['dec']}": None for f in FIELDS}, "150.1083,2.2336": max(r["lastmjd"] for r in ALERCE)}
     assert "gap" not in a
     assert (la["calls"], la["errors"], la["last_run"]) == (1, ["stopped at cap after 1 calls, 1.0 min"], None)
     assert (f["rows"], f["calls"], f["errors"]) == (len(records()), len(FIELDS), [])
     assert (out / "2026-11-07.jsonl.gz").exists()
+    ingest_all.run(config, "2026-11-08T06:00:00Z", out, {"alerce": (alerce.records, slow_alerce)})
+    assert starts == [61000.0, max(r["lastmjd"] for r in ALERCE)]
 
 
 def test_broker_start_and_end_logged_to_stderr(tmp_path, capsys, monkeypatch):
@@ -506,6 +509,22 @@ def test_backfill_reads_previous_header_gap(tmp_path):
     assert field == {"ra": 61.96, "dec": -48.71}
     assert config["lastmjd"] == [61340.0, 61345.0]
     assert field not in FIELDS
+    entry = header(out)["brokers"]["alerce"]
+    assert (entry["pages"], entry["lastmjd"]) == ({"61.96,-48.71": 1}, {"61.96,-48.71": max(r["lastmjd"] for r in ALERCE)})
+    assert "gap" not in entry
+
+
+def test_records_error_after_rows_moves_no_lastmjd(tmp_path):
+    def broken(config, at, fetch):
+        yield from alerce.records(config, at, fetch=fetch)
+        raise ValueError("bad row")
+
+    out = tmp_path / "objects"
+    write_day(out, "2026-11-06", {"alerce": {"lastmjd": {"150.1083,2.2336": 61000.0}}})
+    ingest_all.run(CONFIG, AT, out, {"fink": (fink.records, fink_replay), "alerce": (broken, alerce_replay)})
+    entry = header(out)["brokers"]["alerce"]
+    assert (entry["rows"], entry["errors"]) == (0, ["ValueError: bad row"])
+    assert entry["lastmjd"] == {**{f"{f['ra']},{f['dec']}": None for f in FIELDS}, "150.1083,2.2336": 61000.0}
 
 
 def test_invalid_record_dropped_and_counted(tmp_path, valid):

@@ -52,18 +52,19 @@ def fetch_field(field: dict, config: dict) -> list[dict]:
             page_size=config["n"],
             page=page,
             order_by="lastmjd",
-            order_mode="ASC" if backfill else "DESC",
+            order_mode="ASC" if backfill or window else "DESC",
             **window,
         )
         if not isinstance(got, list):
             raise ValueError(f"expected a JSON list, got {type(got).__name__}")  # noqa: TRY004
         rows += got
-        if len(got) < config["n"] or (window and not backfill and got[-1]["lastmjd"] <= window["lastmjd"][0]):
+        if len(got) < config["n"]:
             break
-    lookups = len(rows) if backfill else sum(row["lastmjd"] > window["lastmjd"][0] for row in rows) if window else config["n"]
     timely = takewhile(lambda _: monotonic() < deadline, rows)
     detections = (
-        cast("list[dict]", _timed(client.query_detections, row["oid"], format="json", survey="lsst")) if i < lookups else []
+        cast("list[dict]", _timed(client.query_detections, row["oid"], format="json", survey="lsst"))
+        if backfill or (row["lastmjd"] > window["lastmjd"][0] if window else i < config["n"])
+        else []
         for i, row in enumerate(timely)
     )
     return [{**row, "newest": max(d, key=lambda x: x["mjd"], default=None)} for row, d in zip(rows, detections, strict=False)]
@@ -74,29 +75,28 @@ def _pages(rows: list[dict], n: int, start: float | None) -> int:
     return len(rows) // n + (not reached)
 
 
-def capped(results: list[list[dict]], config: dict) -> dict[str, int]:
+def capped(results: dict[str, list[dict]], config: dict) -> dict[str, int]:
     since, keys = config["since"] or {}, [f"{f['ra']},{f['dec']}" for f in config["fields"]]
     caps = {k: CEILING if since.get(k) is not None else PAGES for k in keys}
-    pairs = zip(keys, results, strict=False)
-    return {} if config.get("backfill") else {k: caps[k] for k, rows in pairs if len(rows) == caps[k] * config["n"]}
+    full = [k for k in keys if k in results and len(results[k]) == caps[k] * config["n"]]
+    return {} if config.get("backfill") else {k: caps[k] for k in full}
 
 
-def paging(results: list[list[dict]], config: dict, failed: bool) -> dict:
+def paging(results: dict[str, list[dict]], config: dict, failed: set[str]) -> dict:
     n, backfill, since = config["n"], config.get("backfill"), config["since"] or {}
     keys = [f"{f['ra']},{f['dec']}" for f in config["fields"]]
+    called = [k for k in keys if k in results]
     caps = {k: CEILING if since.get(k) is not None else PAGES for k in keys}
     lastmjd, gap = {k: since.get(k) for k in keys}, {}
-    if not failed:
-        for k, rows in zip(keys, results, strict=True):
-            mjds = [row["lastmjd"] for row in rows]
-            if not backfill and len(rows) == CEILING * n and since.get(k) is not None and min(mjds) > since[k]:
-                gap[k] = [since[k], min(mjds)]
-            else:
-                lastmjd[k] = max((m for m in [lastmjd[k], *mjds] if m is not None), default=None)
+    for k in (k for k in called if k not in failed):
+        mjds = [row["lastmjd"] for row in results[k]]
+        if not backfill and len(results[k]) == CEILING * n and since.get(k) is not None and min(mjds) > since[k]:
+            gap[k] = [since[k], min(mjds)]
+        else:
+            lastmjd[k] = max((m for m in [lastmjd[k], *mjds] if m is not None), default=None)
     return {
         "pages": {
-            k: _pages(rows, n, None) if backfill else min(_pages(rows, n, since.get(k)), caps[k])
-            for k, rows in zip(keys, results, strict=False)
+            k: _pages(results[k], n, None) if backfill else min(_pages(results[k], n, since.get(k)), caps[k]) for k in called
         },
         "truncated": bool(capped(results, config)),
         "lastmjd": lastmjd,
@@ -107,13 +107,16 @@ def paging(results: list[list[dict]], config: dict, failed: bool) -> dict:
 def records(config: dict, at: str, fetch=fetch_field):
     now = Time(at[:19], format="isot", scale="utc").tai.mjd  # pyright: ignore[reportAttributeAccessIssue]
     since, gap = config.get("since") or {}, config.get("gap") or {}
-    for field in config["fields"]:
-        key = f"{field['ra']},{field['dec']}"
+    keyed = [(f"{field['ra']},{field['dec']}", field) for field in config["fields"]]
+    ordered = sorted(keyed, key=lambda kf: (since.get(kf[0]) is None, since.get(kf[0])))
+    for left, (key, field) in zip(range(len(ordered), 0, -1), ordered, strict=True):
         if config.get("backfill") and key in gap:
             window = {"lastmjd": gap[key]}
         else:
             window = {} if since.get(key) is None else {"lastmjd": [since[key], now]}
-        for row in fetch(field, {**config, **window}):
+        start = monotonic()
+        share = start + (config.get("deadline", math.inf) - start) / left
+        for row in fetch(field, {**config, **window, "deadline": share}):
             yield record.from_alerce(row, at)
 
 

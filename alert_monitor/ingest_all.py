@@ -30,7 +30,8 @@ class Capped(Exception):
 def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[dict], dict]:
     errors: list[tuple[Exception, str]] = []
     calls = 0
-    results: list[list[dict]] = []
+    results: dict[str, list[dict]] = {}
+    failed: set[str] = set()
     skipped = {}
     stopped = False
     start = monotonic()
@@ -43,6 +44,7 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
             stopped = True
             raise Capped
         calls += 1
+        key = f"{args[0]['ra']},{args[0]['dec']}" if broker == "alerce" else ""
         try:
             result = fetch(*args)
         except lasair.Skipped:
@@ -51,10 +53,11 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
             if broker != "alerce":
                 errors.append((exc, ""))
                 raise
-            errors.append((exc, f" (field {args[0]['ra']},{args[0]['dec']})"))
+            errors.append((exc, f" (field {key})"))
+            failed.add(key)
             result = []
         if broker == "alerce":
-            results.append(result)
+            results[key] = result
         if monotonic() >= deadline:
             stopped = True
         return result
@@ -68,6 +71,7 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
         got, skipped = [], {"skipped": str(exc)}
     except Exception as exc:  # noqa: BLE001
         got = []
+        failed.update(results)
         if all(exc is not e for e, _ in errors):
             errors.append((exc, ""))
     minutes = round((monotonic() - start) / 60, 1)
@@ -79,7 +83,7 @@ def _broker(broker: str, records, fetch, config: dict, at: str) -> tuple[list[di
         "calls": calls,
         "minutes": minutes,
         "unmapped": labels.unmapped(got).get(broker, {}),
-        **(alerce.paging(results, config, bool(errors or stopped)) if broker == "alerce" else {}),
+        **(alerce.paging(results, config, failed) if broker == "alerce" else {}),
         **(lasair.watermark(len(got), config, bool(errors or skipped or stopped), at) if broker == "lasair" else {}),
         **skipped,
     }
